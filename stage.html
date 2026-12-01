@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen Stage Display</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#07090d; --line:#1d2531; --muted:#78879c; --text:#f2f6fa; --accent:#4c8dff; --live:#ff4d4f; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+    overflow:hidden; }
+
+  .wrap { height:100%; display:flex; flex-direction:column; padding:2.2vmin; gap:1.6vmin; }
+
+  header { display:flex; align-items:baseline; gap:1.6vmin; flex:none; }
+  .song { font-size:2.4vmin; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .label { font-size:1.9vmin; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); font-weight:700; }
+  .spacer { margin-left:auto; }
+  .count, .clock { font-size:1.9vmin; color:var(--muted); font-variant-numeric:tabular-nums; }
+
+  .current {
+    flex:1; min-height:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    text-align:center; font-weight:600; line-height:1.25; padding:1vmin 2vmin;
+    border:1px solid var(--line); border-radius:1.2vmin; background:#0b0f16;
+  }
+  .current.blanked { color:var(--muted); font-size:3vmin !important; font-weight:400; letter-spacing:.1em; text-transform:uppercase; }
+
+  .next-wrap { flex:none; border:1px solid var(--line); border-radius:1.2vmin; padding:1.4vmin 2vmin; background:#0a0e14; }
+  .next-head { font-size:1.6vmin; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-bottom:.7vmin; }
+  .next { font-size:2.9vmin; line-height:1.3; color:#9fb0c6; text-align:center; font-weight:500; }
+  .next.end { color:var(--muted); font-style:italic; font-weight:400; }
+
+  .bar { flex:none; height:.5vmin; background:var(--line); border-radius:999px; overflow:hidden; display:none; }
+  .bar.on { display:block; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); }
+
+  .waiting { position:fixed; inset:0; display:grid; place-items:center; color:var(--muted); font-size:2.2vmin; text-align:center; }
+  body.live .waiting { display:none; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="label" id="label"></span>
+      <span class="song" id="song"></span>
+      <span class="spacer"></span>
+      <span class="count" id="count"></span>
+      <span class="clock" id="clock"></span>
+    </header>
+    <div class="current" id="current"></div>
+    <div class="next-wrap">
+      <div class="next-head">Coming next</div>
+      <div class="next" id="next"></div>
+    </div>
+    <div class="bar" id="bar"><i id="barFill"></i></div>
+  </div>
+  <div class="waiting">Stage display ready — waiting for the operator.</div>
+
+<script>
+(function () {
+  'use strict';
+  var el = function (id) { return document.getElementById(id); };
+  var state = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+
+  // Shrink the current lyric until it fits its box.
+  function fitCurrent(box) {
+    var size = 7.5;
+    box.style.fontSize = size + 'vmin';
+    for (var i = 0; i < 24 && (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth); i++) {
+      size *= 0.94;
+      box.style.fontSize = size + 'vmin';
+    }
+  }
+
+  function draw() {
+    if (!state) return;
+    document.body.classList.add('live');
+
+    var cur = el('current');
+    var blank = state.mode && state.mode !== 'normal';
+
+    if (blank) {
+      cur.classList.add('blanked');
+      cur.textContent = state.mode === 'black' ? 'Screen is black' : 'Lyrics cleared';
+    } else if (state.current && state.current.lines && state.current.lines.length) {
+      cur.classList.remove('blanked');
+      cur.innerHTML = state.current.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('');
+      fitCurrent(cur);
+    } else {
+      cur.classList.add('blanked');
+      cur.textContent = 'No slide live';
+    }
+
+    el('label').textContent = state.current && state.current.label ? state.current.label : '';
+    el('song').textContent = state.songTitle || '';
+    el('count').textContent = state.total ? (state.index + 1) + ' / ' + state.total : '';
+
+    var nx = el('next');
+    if (state.next && state.next.lines && state.next.lines.length) {
+      nx.classList.remove('end');
+      nx.innerHTML = (state.next.label ? '<div style="font-size:1.7vmin;letter-spacing:.12em;text-transform:uppercase;color:#4c8dff;margin-bottom:.5vmin">' + esc(state.next.label) + '</div>' : '') +
+        state.next.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('');
+    } else {
+      nx.classList.add('end');
+      nx.textContent = 'End of song';
+    }
+
+    el('bar').classList.toggle('on', !!(state.auto && state.auto.on));
+  }
+
+  function tickClock() {
+    var d = new Date();
+    el('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  tickClock();
+  setInterval(tickClock, 15000);
+
+  window.addEventListener('message', function (ev) {
+    var msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'ws:stage') { state = msg.payload; draw(); }
+    else if (msg.type === 'ws:auto') {
+      var f = el('barFill');
+      f.style.transition = msg.ms ? 'width ' + msg.ms + 'ms linear' : 'none';
+      f.style.width = msg.ms ? '100%' : '0';
+    }
+  });
+
+  window.addEventListener('resize', draw);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      return;
+    }
+    if (window.opener) { try { window.opener.postMessage({ type: 'ws:key', key: e.key }, '*'); } catch (err) {} }
+  });
+
+  window.addEventListener('beforeunload', function () {
+    if (window.opener) { try { window.opener.postMessage({ type: 'ws:stageClosed' }, '*'); } catch (e) {} }
+  });
+
+  if (window.opener) { try { window.opener.postMessage({ type: 'ws:stageReady' }, '*'); } catch (e) {} }
+})();
+</script>
+</body>
+</html>

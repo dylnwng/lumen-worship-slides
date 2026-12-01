@@ -1,0 +1,330 @@
+/* store.js — library persistence (localStorage) + slide building. */
+(function (global) {
+  'use strict';
+
+  const KEY = 'worshipSlides.v1';
+
+  const DEFAULT_THEME = {
+    fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+    fontWeight: 700,
+    textColor: '#ffffff',
+    bgType: 'gradient',
+    bgColor: '#0b1020',
+    bgColor2: '#1b2a4a',
+    bgImage: '',
+    bgMediaId: null,       // points at an item in the IndexedDB media library
+    bgFit: 'cover',
+    bgDim: 35,
+    bgBlur: 0,
+
+    // translucent scrim panel behind the lyrics — how dark text stays
+    // readable over a bright photo without washing the photo out
+    panelOn: false,
+    panelColor: '#ffffff',
+    panelOpacity: 55,
+    panelBlur: 0,
+    panelPadX: 5,
+    panelPadY: 3.5,
+    panelRadius: 0,
+    panelWidth: 'fit',     // 'fit' hugs the text, 'band' is a fixed-width strip
+    panelBandWidth: 88,
+    align: 'center',
+    vAlign: 'center',
+    uppercase: false,
+    lineHeight: 1.22,
+    maxFontSize: 7.4,      // % of slide width
+    avoidWrap: true,       // shrink rather than wrap a lyric line, within reason
+    letterSpacing: 0,
+    shadow: 55,
+    outline: 0,
+    padding: 7,            // % of slide width
+    showLabel: false,      // show "Verse 1" on the output slide
+    showFooter: true,      // CCLI footer
+  };
+
+  const DEFAULT_STORE = {
+    version: 1,
+    songs: {},
+    setlists: {},
+    activeSetlistId: null,
+    settings: {
+      theme: Object.assign({}, DEFAULT_THEME),
+      defaultSlideLines: 4,
+      ccliLicense: '',
+      showStageNotes: true,
+    },
+  };
+
+  let state = null;
+  const listeners = [];
+
+  function load() {
+    if (state) return state;
+    let parsed = null;
+    try {
+      const raw = global.localStorage ? global.localStorage.getItem(KEY) : null;
+      if (raw) parsed = JSON.parse(raw);
+    } catch (e) { parsed = null; }
+
+    state = migrate(parsed);
+    if (!Object.keys(state.setlists).length) {
+      const sl = newSetlist('Sunday Service');
+      state.setlists[sl.id] = sl;
+      state.activeSetlistId = sl.id;
+    }
+    return state;
+  }
+
+  function migrate(parsed) {
+    const s = Object.assign({}, DEFAULT_STORE, parsed || {});
+    s.songs = s.songs || {};
+    s.setlists = s.setlists || {};
+    s.settings = Object.assign({}, DEFAULT_STORE.settings, s.settings || {});
+    s.settings.theme = Object.assign({}, DEFAULT_THEME, s.settings.theme || {});
+    return s;
+  }
+
+  let saveTimer = null;
+  function save() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      try {
+        global.localStorage.setItem(KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Could not save library:', e);
+        if (global.WS_UI && global.WS_UI.toast) {
+          global.WS_UI.toast('Could not save to this browser’s storage. Export a backup to be safe.', 'warn');
+        }
+      }
+    }, 150);
+  }
+
+  function emit() { save(); listeners.forEach((fn) => { try { fn(state); } catch (e) { console.error(e); } }); }
+  function subscribe(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; }
+
+  /* ---------- songs ---------- */
+
+  function newSetlist(name) {
+    return { id: SongParse.uid('set'), name: name || 'New Set', date: new Date().toISOString().slice(0, 10), items: [] };
+  }
+
+  function songFromParsed(p) {
+    const now = Date.now();
+    return {
+      id: SongParse.uid('song'),
+      title: p.title || 'Untitled Song',
+      authors: p.authors || '',
+      copyright: p.copyright || '',
+      ccliNumber: p.ccliNumber || '',
+      key: p.key || '',
+      tempo: p.tempo || '',
+      notes: '',
+      sections: p.sections || [],
+      // an explicit arrangement (a shared song) wins, then a parsed running
+      // order, then simply the order the sections appeared in
+      arrangement: (p.arrangement && p.arrangement.length ? p.arrangement.slice()
+                   : p.order && p.order.length ? p.order
+                   : (p.sections || []).map((s) => s.id)),
+      slideLines: p.slideLines || null,   // null => use global default
+      themeOverride: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  function addSong(parsed) {
+    const song = songFromParsed(parsed);
+    state.songs[song.id] = song;
+    if (parsed.licenseNumber && !state.settings.ccliLicense) state.settings.ccliLicense = parsed.licenseNumber;
+    emit();
+    return song;
+  }
+
+  function updateSong(id, patch) {
+    const song = state.songs[id];
+    if (!song) return null;
+    Object.assign(song, patch, { updatedAt: Date.now() });
+    emit();
+    return song;
+  }
+
+  function deleteSong(id) {
+    delete state.songs[id];
+    Object.values(state.setlists).forEach((sl) => {
+      sl.items = sl.items.filter((it) => it.songId !== id);
+    });
+    emit();
+  }
+
+  /* Re-parse edited lyric text, keeping the arrangement where section identity survives. */
+  function applyLyricEdit(song, text) {
+    const parsed = SongParse.parseText(text);
+    const oldByKey = {};
+    (song.sections || []).forEach((s) => { oldByKey[s.type + ':' + (s.number || 1)] = s.id; });
+
+    const sections = parsed.sections.map((s) => {
+      const key = s.type + ':' + (s.number || 1);
+      if (oldByKey[key]) s.id = oldByKey[key];
+      return s;
+    });
+    const validIds = {};
+    sections.forEach((s) => { validIds[s.id] = true; });
+
+    let arrangement = (song.arrangement || []).filter((id) => validIds[id]);
+    const used = {};
+    arrangement.forEach((id) => { used[id] = true; });
+    // Append only sections that are genuinely new. A section the user removed
+    // from the arrangement on purpose must not reappear on every edit.
+    const knownBefore = {};
+    (song.sections || []).forEach((s) => { knownBefore[s.id] = true; });
+    sections.forEach((s) => { if (!used[s.id] && !knownBefore[s.id]) arrangement.push(s.id); });
+    if (!arrangement.length) arrangement = sections.map((s) => s.id);
+
+    return updateSong(song.id, { sections, arrangement });
+  }
+
+  /* ---------- setlists ---------- */
+
+  function activeSetlist() {
+    const s = load();
+    let sl = s.setlists[s.activeSetlistId];
+    if (!sl) { sl = Object.values(s.setlists)[0]; s.activeSetlistId = sl ? sl.id : null; }
+    return sl || null;
+  }
+
+  function addSetlist(name) {
+    const sl = newSetlist(name);
+    state.setlists[sl.id] = sl;
+    state.activeSetlistId = sl.id;
+    emit();
+    return sl;
+  }
+
+  function addToSetlist(songId, setlistId) {
+    const sl = state.setlists[setlistId] || activeSetlist();
+    if (!sl) return;
+    if (!sl.items.some((it) => it.songId === songId)) {
+      sl.items.push({ id: SongParse.uid('item'), type: 'song', songId });
+      emit();
+    }
+  }
+
+  function removeFromSetlist(itemId) {
+    const sl = activeSetlist();
+    if (!sl) return;
+    sl.items = sl.items.filter((it) => it.id !== itemId);
+    emit();
+  }
+
+  function moveSetlistItem(itemId, delta) {
+    const sl = activeSetlist();
+    if (!sl) return;
+    const i = sl.items.findIndex((it) => it.id === itemId);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= sl.items.length) return;
+    const [it] = sl.items.splice(i, 1);
+    sl.items.splice(j, 0, it);
+    emit();
+  }
+
+  /* ---------- settings ---------- */
+
+  function setTheme(patch) {
+    Object.assign(state.settings.theme, patch);
+    emit();
+  }
+  function setSettings(patch) {
+    Object.assign(state.settings, patch);
+    emit();
+  }
+  function themeFor(song) {
+    const base = state.settings.theme;
+    return song && song.themeOverride ? Object.assign({}, base, song.themeOverride) : base;
+  }
+
+  /* ---------- slide building ---------- */
+
+  function chunkLines(lines, perSlide) {
+    const n = Math.max(1, perSlide | 0);
+    const out = [];
+    for (let i = 0; i < lines.length; i += n) out.push(lines.slice(i, i + n));
+    // avoid a lonely trailing line when it can join the previous slide
+    if (out.length > 1 && out[out.length - 1].length === 1 && n > 2) {
+      const last = out.pop();
+      out[out.length - 1] = out[out.length - 1].concat(last);
+      if (out[out.length - 1].length > n + 1) {
+        const over = out[out.length - 1];
+        out[out.length - 1] = over.slice(0, n);
+        out.push(over.slice(n));
+      }
+    }
+    return out;
+  }
+
+  function buildSlides(song, settings) {
+    if (!song) return [];
+    const per = song.slideLines || (settings || state.settings).defaultSlideLines || 4;
+    const byId = {};
+    (song.sections || []).forEach((s) => { byId[s.id] = s; });
+
+    const slides = [];
+    (song.arrangement && song.arrangement.length ? song.arrangement : (song.sections || []).map((s) => s.id))
+      .forEach((sid, arrIndex) => {
+        const sec = byId[sid];
+        if (!sec) return;
+        const chunks = chunkLines(sec.lines, per);
+        chunks.forEach((lines, idx) => {
+          slides.push({
+            id: song.id + ':' + arrIndex + ':' + idx,
+            songId: song.id,
+            sectionId: sec.id,
+            sectionType: sec.type,
+            label: SongParse.sectionName(sec),
+            code: SongParse.sectionCode(sec),
+            partOf: chunks.length,
+            part: idx + 1,
+            lines,
+          });
+        });
+      });
+    return slides;
+  }
+
+  /* ---------- import / export ---------- */
+
+  function exportJson() {
+    return JSON.stringify({ exportedAt: new Date().toISOString(), data: state }, null, 2);
+  }
+
+  function importJson(text, mode) {
+    const parsed = JSON.parse(text);
+    const incoming = migrate(parsed && parsed.data ? parsed.data : parsed);
+    if (mode === 'replace') {
+      state = incoming;
+    } else {
+      Object.values(incoming.songs || {}).forEach((song) => {
+        const dupe = Object.values(state.songs).find((s) =>
+          s.title.toLowerCase() === String(song.title || '').toLowerCase());
+        if (!dupe) state.songs[song.id] = song;
+      });
+      Object.values(incoming.setlists || {}).forEach((sl) => {
+        if (!state.setlists[sl.id]) state.setlists[sl.id] = sl;
+      });
+    }
+    emit();
+    return state;
+  }
+
+  global.Store = {
+    load, subscribe, emit,
+    get state() { return load(); },
+    get settings() { return load().settings; },
+    songs: () => Object.values(load().songs),
+    song: (id) => load().songs[id],
+    addSong, updateSong, deleteSong, applyLyricEdit,
+    activeSetlist, addSetlist, addToSetlist, removeFromSetlist, moveSetlistItem,
+    setTheme, setSettings, themeFor, DEFAULT_THEME,
+    buildSlides, exportJson, importJson,
+  };
+})(window);

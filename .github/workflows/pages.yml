@@ -1,0 +1,56 @@
+# Publish Lumen to GitHub Pages on every push to main.
+#
+# The site is built by the same build-web.command used locally, so what goes
+# live is exactly what you would get by double-clicking it: the app only, with
+# no server or launcher scripts.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the publishable copy
+        run: bash build-web.command
+
+      - name: Check nothing private slipped in
+        run: |
+          set -e
+          for f in server.py install.command watch.command start.command; do
+            if [ -e "web-build/$f" ]; then
+              echo "::error::$f must not be published"; exit 1
+            fi
+          done
+          test -f web-build/index.html
+          test -f web-build/js/app.js
+          echo "web-build contains $(find web-build -type f | wc -l) files"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

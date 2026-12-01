@@ -1,0 +1,19 @@
+{
+  "name": "Lumen — Worship Slides",
+  "short_name": "Lumen",
+  "description": "Lyric presentation for worship services. Import a song, set the arrangement, drive the projector.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

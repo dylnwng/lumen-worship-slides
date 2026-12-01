@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen — Worship Slides</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0d1117">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="css/slide.css?v=1.5.7">
+<link rel="stylesheet" href="css/app.css?v=1.5.7">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="dot"></span>
+    <strong>Lumen</strong>
+    <span class="muted">worship slides</span>
+  </div>
+
+  <div class="live-indicator" id="liveIndicator">
+    <span class="pill" id="livePill">Output closed</span>
+  </div>
+
+  <div class="topbar-actions">
+    <button class="btn" id="btnAddSong">+ Add song</button>
+    <button class="btn" id="btnImportFile">Import file</button>
+    <button class="btn" id="btnSettings">Theme &amp; settings</button>
+    <button class="btn" id="btnHelp">Help</button>
+    <button class="btn" id="btnOpenStage" title="A confidence monitor for the worship leader">Stage display</button>
+    <button class="btn primary" id="btnOpenOutput">Open output screen</button>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- ░░ LEFT: setlist + library ░░ -->
+  <section class="col col-left">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Service order</h2>
+        <div class="row-actions">
+          <select id="setlistSelect" class="mini-select" title="Choose a set"></select>
+          <button class="icon-btn" id="btnShareSet" title="Copy a link that carries this whole service">↗</button>
+          <button class="icon-btn" id="btnNewSetlist" title="New set">+</button>
+        </div>
+      </div>
+      <ul class="setlist" id="setlist"></ul>
+      <p class="hint" id="setlistHint">Add songs from your library below.</p>
+    </div>
+
+    <div class="panel grow">
+      <div class="panel-head">
+        <h2>Library <span class="count" id="libCount"></span></h2>
+      </div>
+      <input type="search" id="librarySearch" class="search" placeholder="Search title, author or lyrics…">
+      <ul class="library" id="library"></ul>
+    </div>
+  </section>
+
+  <!-- ░░ CENTER: arrangement + slide grid ░░ -->
+  <section class="col col-center">
+    <div class="song-head">
+      <div class="song-title-wrap">
+        <h1 id="songTitle">No song selected</h1>
+        <div class="song-meta" id="songMeta"></div>
+      </div>
+      <div class="song-head-actions">
+        <button class="btn" id="btnEditSong" disabled>Edit lyrics</button>
+        <button class="btn" id="btnShareSong" disabled title="Copy a link that carries this song">Share</button>
+        <button class="btn" id="btnAddToSet" disabled>Add to service</button>
+      </div>
+    </div>
+
+    <div class="arrangement-bar" id="arrangementBar">
+      <span class="arr-label">Arrangement</span>
+      <div class="arr-chips" id="arrChips"></div>
+      <div class="arr-add" id="arrAdd"></div>
+      <label class="lines-ctl">
+        Lines / slide
+        <select id="linesPerSlide" class="mini-select">
+          <option value="">default</option>
+          <option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option>
+          <option value="5">5</option><option value="6">6</option>
+          <option value="8">8</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="slide-grid-wrap">
+      <div class="slide-grid" id="slideGrid">
+        <div class="empty-state" id="emptyState">
+          <h3>Nothing loaded yet</h3>
+          <p>Paste lyrics, or drop a ChordPro / text file downloaded from SongSelect anywhere on this window.</p>
+          <div class="empty-actions">
+            <button class="btn primary" id="btnAddSong2">Paste lyrics</button>
+            <button class="btn" id="btnSample">Load a sample song</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ░░ RIGHT: live + next + quick look ░░ -->
+  <section class="col col-right">
+    <div class="panel">
+      <div class="panel-head"><h2>Live</h2><span class="tiny" id="liveLabel"></span></div>
+      <div class="preview-box"><div class="slide-16x9" id="livePreview"></div></div>
+      <div class="transport">
+        <button class="btn" id="btnPrev" title="Previous slide (←)">‹ Prev</button>
+        <button class="btn" id="btnNext" title="Next slide (→ or Space)">Next ›</button>
+      </div>
+      <div class="transport">
+        <button class="btn toggle" id="btnBlack" title="Black screen (B)">Black</button>
+        <button class="btn toggle" id="btnClear" title="Clear text, keep background (C)">Clear text</button>
+      </div>
+      <label class="auto-row">
+        <input type="checkbox" id="autoOn">
+        <span>Auto-advance every</span>
+        <input type="number" id="autoSeconds" min="2" max="300" step="1">
+        <span>s</span>
+      </label>
+
+      <div class="listen-box" id="listenBox">
+        <div class="listen-head">
+          <button class="btn small" id="btnListen">Listen</button>
+          <span class="tiny" id="listenStatus">follows the singing</span>
+          <span class="beta">beta</span>
+        </div>
+        <div class="listen-meter"><i id="listenFill"></i></div>
+        <label class="check tiny" id="listenAutoWrap">
+          <input type="checkbox" id="listenAuto"> Advance automatically when confident
+        </label>
+        <div class="tiny listen-heard" id="listenHeard"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Next</h2><span class="tiny" id="nextLabel"></span></div>
+      <div class="preview-box"><div class="slide-16x9" id="nextPreview"></div></div>
+    </div>
+
+    <div class="panel grow quick-theme">
+      <div class="panel-head"><h2>Quick look</h2></div>
+      <label class="field">Text size
+        <input type="range" id="qsSize" min="3" max="12" step="0.2">
+      </label>
+      <label class="field">Background
+        <span class="swatches" id="qsSwatches"></span>
+      </label>
+      <label class="check"><input type="checkbox" id="qsUpper"> All caps</label>
+      <label class="check"><input type="checkbox" id="qsLabel"> Show section label</label>
+      <label class="check"><input type="checkbox" id="qsFooter"> Show CCLI footer</label>
+      <p class="hint kbd-hint">
+        <b>Shortcuts</b><br>
+        → / Space next · ← previous · B black · C clear<br>
+        1–9 jump to slide · F fullscreen output · Esc close dialog
+      </p>
+    </div>
+  </section>
+</main>
+
+<!-- ░░ Add / paste song dialog ░░ -->
+<div class="modal" id="modalAdd" hidden>
+  <div class="modal-card wide">
+    <header class="modal-head">
+      <h2>Add a song</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </header>
+
+    <div class="songselect-strip">
+      <div>
+        <strong>Getting it from SongSelect</strong>
+        <p class="tiny">CCLI closed their lyrics API to new apps, so this does the next best thing: search SongSelect in your browser, hit <em>Download</em> → <em>ChordPro</em> or <em>Text</em>, then drop the file here (or copy the lyrics and paste below). Everything after that is automatic.</p>
+      </div>
+      <div class="ss-actions">
+        <input type="text" id="ssQuery" placeholder="Song title…">
+        <button class="btn" id="btnSongSelectSearch">Search SongSelect ↗</button>
+      </div>
+    </div>
+
+    <label class="field block">Title <span class="tiny">— leave blank to use the title found in the text</span>
+      <input type="text" id="addTitle" placeholder="e.g. How Great Is Our God">
+    </label>
+
+    <label class="field block">Paste lyrics (section labels like “Verse 1”, “Chorus”, “Bridge” are detected automatically)
+      <textarea id="pasteArea" rows="14" placeholder="Verse 1&#10;Amazing grace how sweet the sound&#10;That saved a wretch like me&#10;&#10;Chorus&#10;My chains are gone, I've been set free&#10;…"></textarea>
+    </label>
+    <div class="modal-foot">
+      <span class="tiny" id="addHint">Tip: you can paste several songs one after another by adding them one at a time.</span>
+      <div>
+        <button class="btn" data-close>Cancel</button>
+        <button class="btn primary" id="btnParseAdd">Add to library</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ░░ Edit song dialog ░░ -->
+<div class="modal" id="modalEdit" hidden>
+  <div class="modal-card wide">
+    <header class="modal-head">
+      <h2>Edit song</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </header>
+    <div class="edit-grid">
+      <label class="field">Title <input type="text" id="edTitle"></label>
+      <label class="field">Author(s) <input type="text" id="edAuthors"></label>
+      <label class="field">CCLI song # <input type="text" id="edCcli" inputmode="numeric"></label>
+      <label class="field">Key <input type="text" id="edKey"></label>
+      <label class="field span2">Copyright <input type="text" id="edCopyright"></label>
+    </div>
+    <label class="field block">Lyrics &amp; sections
+      <textarea id="edLyrics" rows="16" spellcheck="false"></textarea>
+    </label>
+    <div class="modal-foot">
+      <button class="btn danger" id="btnDeleteSong">Delete song</button>
+      <div>
+        <button class="btn" data-close>Cancel</button>
+        <button class="btn primary" id="btnSaveSong">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ░░ Settings dialog ░░ -->
+<div class="modal" id="modalSettings" hidden>
+  <div class="modal-card wide">
+    <header class="modal-head">
+      <h2>Theme &amp; settings</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </header>
+
+    <div class="settings-body">
+      <div class="looks-row" id="looksRow">
+        <span class="tiny">Looks</span>
+      </div>
+      <div class="settings-cols">
+        <div>
+          <h3>Type</h3>
+          <label class="field">Font
+            <select id="stFont">
+              <option value='"Helvetica Neue", Helvetica, Arial, sans-serif'>Helvetica / Arial</option>
+              <option value='Lato, "Helvetica Neue", Helvetica, Arial, sans-serif'>Lato (light &amp; airy)</option>
+              <option value='Inter, "Segoe UI", system-ui, sans-serif'>Inter / system</option>
+              <option value='Georgia, "Times New Roman", serif'>Georgia (serif)</option>
+              <option value='"Avenir Next", Avenir, Montserrat, sans-serif'>Avenir / Montserrat</option>
+              <option value='"Trebuchet MS", Tahoma, sans-serif'>Trebuchet</option>
+              <option value='Impact, "Haettenschweiler", sans-serif'>Impact (condensed)</option>
+            </select>
+          </label>
+          <label class="field">Weight
+            <select id="stWeight">
+              <option value="300">Light</option><option value="400">Regular</option>
+              <option value="600">Semibold</option><option value="700">Bold</option>
+              <option value="800">Heavy</option>
+            </select>
+          </label>
+          <label class="field">Max text size <input type="range" id="stSize" min="3" max="12" step="0.2"></label>
+          <label class="field">Line spacing <input type="range" id="stLineHeight" min="0.9" max="2" step="0.02"></label>
+          <label class="field">Letter spacing <input type="range" id="stLetter" min="-3" max="12" step="0.5"></label>
+          <label class="field">Text colour <input type="color" id="stTextColor"></label>
+          <label class="check"><input type="checkbox" id="stUpper"> All caps</label>
+        </div>
+
+        <div>
+          <h3>Background</h3>
+          <label class="field">Style
+            <select id="stBgType">
+              <option value="color">Solid colour</option>
+              <option value="gradient">Gradient</option>
+              <option value="image">Photo / video</option>
+            </select>
+          </label>
+          <label class="field" id="stBgColorWrap">Colour <input type="color" id="stBgColor"></label>
+          <label class="field" id="stBgColor2Wrap">Second colour <input type="color" id="stBgColor2"></label>
+
+          <div id="stMediaWrap">
+            <div class="media-head">
+              <span class="tiny">Built-in scenes</span>
+            </div>
+            <div class="media-grid" id="sceneGrid"></div>
+
+            <div class="media-head">
+              <span class="tiny">Your photos &amp; videos</span>
+              <button class="btn small" id="btnAddMedia">+ Add photo / video</button>
+            </div>
+            <div class="media-grid" id="mediaGrid"></div>
+            <label class="field block">…or an image URL
+              <input type="text" id="stBgImage" placeholder="https://…">
+            </label>
+            <label class="field">Fit
+              <select id="stBgFit"><option value="cover">Fill the screen</option><option value="contain">Fit inside</option></select>
+            </label>
+            <label class="field">Blur background <input type="range" id="stBgBlur" min="0" max="20" step="1"></label>
+          </div>
+
+          <label class="field" id="stBgDimWrap">Darken background <input type="range" id="stBgDim" min="0" max="90" step="5"></label>
+
+          <h3>Text panel</h3>
+          <p class="tiny">A translucent band behind the lyrics — the readable way to put dark text on a bright photo.</p>
+          <label class="check"><input type="checkbox" id="stPanelOn"> Panel behind the text</label>
+          <div id="stPanelControls">
+            <label class="field">Panel colour <input type="color" id="stPanelColor"></label>
+            <label class="field">Panel opacity <input type="range" id="stPanelOpacity" min="0" max="100" step="5"></label>
+            <label class="field">Frosted blur <input type="range" id="stPanelBlur" min="0" max="30" step="1"></label>
+            <label class="field">Side padding <input type="range" id="stPanelPadX" min="0" max="14" step="0.5"></label>
+            <label class="field">Top / bottom padding <input type="range" id="stPanelPadY" min="0" max="12" step="0.5"></label>
+            <label class="field">Corner rounding <input type="range" id="stPanelRadius" min="0" max="6" step="0.25"></label>
+            <label class="field">Width
+              <select id="stPanelWidth">
+                <option value="fit">Hug the text</option>
+                <option value="band">Full-width band</option>
+              </select>
+            </label>
+          </div>
+
+          <h3>Readability</h3>
+          <label class="field">Text shadow <input type="range" id="stShadow" min="0" max="100" step="5"></label>
+          <label class="field">Text outline <input type="range" id="stOutline" min="0" max="60" step="5"></label>
+          <label class="field">Safe margin <input type="range" id="stPadding" min="2" max="18" step="0.5"></label>
+        </div>
+
+        <div>
+          <h3>Layout</h3>
+          <label class="field">Horizontal
+            <select id="stAlign"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+          </label>
+          <label class="field">Vertical
+            <select id="stVAlign"><option value="center">Middle</option><option value="top">Top</option><option value="bottom">Bottom</option></select>
+          </label>
+          <label class="field">Default lines per slide
+            <select id="stDefaultLines">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              <option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8">8</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="stShowLabel"> Show section label on slides</label>
+
+          <h3>CCLI reporting</h3>
+          <label class="field">Your church licence #
+            <input type="text" id="stLicense" placeholder="e.g. 1234567">
+          </label>
+          <label class="check"><input type="checkbox" id="stShowFooter"> Show copyright footer on slides</label>
+          <p class="tiny">Displaying lyrics publicly needs your own CCLI licence. The footer prints author, copyright, song # and licence # — what most churches are required to show.</p>
+
+          <h3>Library</h3>
+          <div class="btn-row">
+            <button class="btn" id="btnExport">Export backup</button>
+            <button class="btn" id="btnImportLib">Import backup</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btnReportCsv">Song usage CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-preview">
+        <div class="preview-box"><div class="slide-16x9" id="settingsPreview"></div></div>
+        <p class="tiny">Live preview — changes apply to the output screen immediately.</p>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn" id="btnResetTheme">Reset theme</button>
+      <div><button class="btn primary" data-close>Done</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ░░ Help dialog ░░ -->
+<div class="modal" id="modalHelp" hidden>
+  <div class="modal-card">
+    <header class="modal-head">
+      <h2>How to run a service</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </header>
+    <div class="help-body">
+      <ol>
+        <li><b>Build your library.</b> <i>Add song</i> → paste lyrics, or drop a ChordPro/text file from SongSelect, OpenSong, OpenLyrics or a <code>.usr</code> file onto the window. Section labels, author, copyright and CCLI number are read automatically.</li>
+        <li><b>Set the arrangement.</b> Click chips in the arrangement bar to reorder or repeat sections (V1 → C → V2 → C → B → C). Slides rebuild instantly.</li>
+        <li><b>Build the service order</b> in the left panel, in the order you'll sing.</li>
+        <li><b>Plug in the projector</b> and set the display to <i>Extended</i> (not mirrored), then press <i>Open output screen</i>. Drag that window to the projector and press <b>F</b> for fullscreen.</li>
+        <li><b>Run it.</b> Click any slide to send it live, or use → / Space. <b>B</b> blacks the screen, <b>C</b> clears the lyrics but keeps the background.</li>
+      </ol>
+      <h3>Backgrounds</h3>
+      <p><i>Theme &amp; settings</i> → add your own photos or looping videos. The <b>Looks</b> row has one-click presets — <i>Photo + light panel</i> puts a translucent band behind dark text, which is how you keep lyrics readable over a bright nature photo without dimming it into mud.</p>
+      <h3>Stage display</h3>
+      <p>Opens a third window for the worship leader: current lines, what's next, section and slide count. Put it on a monitor the band can see.</p>
+      <h3>Advancing on its own</h3>
+      <p><b>Auto-advance</b> moves on a fixed timer — good for rehearsed sets. <b>Listen mode</b> (beta) hears the singing and highlights the slide being sung; it only advances by itself if you tick that box. Treat it as an assist, not an autopilot — and give it a feed from the sound desk rather than the laptop mic if you can.</p>
+      <h3>Sharing</h3>
+      <p><i>Share</i> copies a link carrying a song or a whole service — the data rides in the link itself, nothing is uploaded. For a whole library, use <i>Export backup</i>.</p>
+      <h3>About SongSelect</h3>
+      <p>CCLI retired their lyrics API for new applications, so no third-party app built today can search SongSelect in-place the way ProPresenter does. The import path here reproduces the result in one extra click, using your own SongSelect account and licence.</p>
+      <h3>Where your data lives</h3>
+      <p>Everything stays in this browser on this computer — no account, no server. Use <i>Export backup</i> before switching machines or clearing your browser.</p>
+    </div>
+    <div class="modal-foot"><span></span><div><button class="btn primary" data-close>Got it</button></div></div>
+  </div>
+</div>
+
+<div class="drop-overlay" id="dropOverlay" hidden><div>Drop song files to import</div></div>
+<div class="toast-wrap" id="toastWrap"></div>
+<input type="file" id="hiddenFileInput" multiple accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,.usr,.xml,.json,.text" hidden>
+<input type="file" id="hiddenLibInput" accept=".json" hidden>
+<input type="file" id="hiddenMediaInput" multiple accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
+
+<script src="js/parse.js?v=1.5.7"></script>
+<script src="js/media.js?v=1.5.7"></script>
+<script src="js/scenes.js?v=1.5.7"></script>
+<script src="js/store.js?v=1.5.7"></script>
+<script src="js/render.js?v=1.5.7"></script>
+<script src="js/present.js?v=1.5.7"></script>
+<script src="js/share.js?v=1.5.7"></script>
+<script src="js/sync.js?v=1.5.7"></script>
+<script src="js/listen.js?v=1.5.7"></script>
+<script src="js/app.js?v=1.5.7"></script>
+<script>
+  // Offline support.
+  //
+  // Only for a hosted copy. Running from server.py the files already come
+  // from this machine, so a cache buys nothing and costs a great deal: a
+  // worker registered by an older version keeps serving its old copy of the
+  // app, and edits appear not to take effect. So on localhost we actively
+  // remove any worker that is there and never register one.
+  (function () {
+    if (!('serviceWorker' in navigator)) return;
+    var host = location.hostname;
+    var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '';
+
+    if (isLocal) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        var had = regs.length > 0;
+        Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+          if (had && window.caches) {
+            caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            }).then(function () { location.reload(); });
+          }
+        });
+      }).catch(function () {});
+      return;
+    }
+
+    if (location.protocol.indexOf('http') !== 0) return;
+
+    var reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update(); })
+        .catch(function (e) { console.warn('Offline cache unavailable:', e); });
+    });
+  })();
+</script>
+</body>
+</html>

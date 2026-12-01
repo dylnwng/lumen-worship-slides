@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen Output</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="css/slide.css?v=1.5.7">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  #stage { position: fixed; inset: 0; }
+  #stage.ws-slide { border-radius: 0; }
+  .waiting {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #6b7280; font: 400 2.2vmin/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif;
+    text-align: center; letter-spacing: .04em; pointer-events: none;
+  }
+  .waiting kbd {
+    background: #1f2937; color: #e5e7eb; border-radius: .35em; padding: .15em .45em;
+    font-family: inherit; font-size: .95em;
+  }
+  body.has-content .waiting { display: none; }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div class="waiting">
+    <div>
+      Output screen ready.<br>
+      Drag this window to the projector, then press <kbd>F</kbd> for fullscreen.
+    </div>
+  </div>
+
+<script src="js/media.js?v=1.5.7"></script>
+<script src="js/render.js?v=1.5.7"></script>
+<script>
+(function () {
+  'use strict';
+  var stage = document.getElementById('stage');
+  var current = null;
+
+  function draw() {
+    if (!current) return;
+    SlideRender.renderSlide(stage, current);
+    document.body.classList.toggle('has-content',
+      current.mode === 'black' || current.mode === 'clear' ||
+      !!(current.slide && current.slide.lines && current.slide.lines.length));
+  }
+
+  window.addEventListener('message', function (ev) {
+    var msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'ws:state') { current = msg.payload; draw(); }
+    else if (msg.type === 'ws:ping' && window.opener) {
+      try { window.opener.postMessage({ type: 'ws:pong' }, '*'); } catch (e) {}
+    }
+  });
+
+  window.addEventListener('resize', draw);
+  // a background photo or video finished loading out of IndexedDB
+  window.addEventListener('media:ready', draw);
+
+  // Keys pressed on the output window are forwarded to the operator window.
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      return;
+    }
+    if (window.opener) {
+      try { window.opener.postMessage({ type: 'ws:key', key: e.key }, '*'); } catch (err) {}
+    }
+  });
+
+  document.addEventListener('dblclick', function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+
+  window.addEventListener('beforeunload', function () {
+    if (window.opener) { try { window.opener.postMessage({ type: 'ws:closed' }, '*'); } catch (e) {} }
+  });
+
+  if (window.opener) {
+    try { window.opener.postMessage({ type: 'ws:ready' }, '*'); } catch (e) {}
+  }
+})();
+</script>
+</body>
+</html>
