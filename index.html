@@ -171,9 +171,15 @@
 <div class="modal" id="modalAdd" hidden>
   <div class="modal-card wide">
     <header class="modal-head">
-      <h2>Add a song</h2>
+      <h2 id="addHeading">Add a song</h2>
       <button class="icon-btn" data-close>✕</button>
     </header>
+
+    <div class="kind-switch" id="kindSwitch">
+      <button type="button" class="kind-btn on" data-kind="song">Song</button>
+      <button type="button" class="kind-btn" data-kind="scripture">Scripture</button>
+      <button type="button" class="kind-btn" data-kind="announcement">Announcement</button>
+    </div>
 
     <div class="songselect-strip">
       <div>
@@ -186,11 +192,23 @@
       </div>
     </div>
 
+    <label class="field block" id="addRefWrap" hidden>Reference
+      <input type="text" id="addReference" placeholder="e.g. John 3:16-17 (NIV) — or leave blank and I'll read it from the text">
+    </label>
+
     <label class="field block">Title <span class="tiny">— leave blank to use the title found in the text</span>
       <input type="text" id="addTitle" placeholder="e.g. How Great Is Our God">
     </label>
 
-    <label class="field block">Paste lyrics (section labels like “Verse 1”, “Chorus”, “Bridge” are detected automatically)
+    <label class="field block" id="addWordsWrap" hidden>Words per slide
+      <select id="addWords">
+        <option value="22">Fewer, larger text (22)</option>
+        <option value="30" selected>Balanced (30)</option>
+        <option value="40">More per slide (40)</option>
+      </select>
+    </label>
+
+    <label class="field block" id="pasteLabel">Paste lyrics (section labels like “Verse 1”, “Chorus”, “Bridge” are detected automatically)
       <textarea id="pasteArea" rows="14" placeholder="Verse 1&#10;Amazing grace how sweet the sound&#10;That saved a wretch like me&#10;&#10;Chorus&#10;My chains are gone, I've been set free&#10;…"></textarea>
     </label>
     <div class="modal-foot">
@@ -443,6 +461,7 @@
 <script src="js/share.js?v=1.5.7"></script>
 <script src="js/sync.js?v=1.5.7"></script>
 <script src="js/listen.js?v=1.5.7"></script>
+<script src="js/scripture.js?v=1.5.7"></script>
 <script src="js/undo.js?v=1.5.7"></script>
 <script src="js/app.js?v=1.5.7"></script>
 <script>
@@ -458,4 +477,33 @@
     var host = location.hostname;
     var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '';
 
-    if (is
+    if (isLocal) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        var had = regs.length > 0;
+        Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+          if (had && window.caches) {
+            caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            }).then(function () { location.reload(); });
+          }
+        });
+      }).catch(function () {});
+      return;
+    }
+
+    if (location.protocol.indexOf('http') !== 0) return;
+
+    var reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update(); })
+        .catch(function (e) { console.warn('Offline cache unavailable:', e); });
+    });
+  })();
+</script>
+</body>
+</html>

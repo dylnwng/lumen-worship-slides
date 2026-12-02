@@ -53,13 +53,13 @@ Ordered by what a church would actually hit first.
 
 ### MVP — the bar for "I would run a Sunday on this"
 
-Two weeks of focused evenings, or about 4–5 solid days. One of the seven is
+Two weeks of focused evenings, or about 4–5 solid days. Two of the seven are
 done.
 
 | # | Work | Why it matters | Size |
 | --- | --- | --- | --- |
 | 1 | ~~**Undo, and a trash that holds deletions for 30 days**~~ | **Done.** Undo covers the last 40 actions; deletions wait 30 days and restore into their old place in the service. | ✓ |
-| 2 | **Scripture and announcement slides** | Every service has them. The setlist model only knows songs. | 1 day |
+| 2 | ~~**Scripture and announcement slides**~~ | **Done.** Paste a passage; reference, verses and sentence-aware splitting are handled. | ✓ |
 | 3 | **Drag to reorder the service** | Up/down arrow buttons are tedious with eight items. | 0.5 day |
 | 4 | **Blank/logo slide and a proper pre-service loop** | What goes up before the first song. | 0.5 day |
 | 5 | **Multi-device live state** | Two laptops open on the same library edit happily, but only the one driving knows what is live. Needs server-sent events. | 1 day |

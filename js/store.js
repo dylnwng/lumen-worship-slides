@@ -115,6 +115,8 @@
     const now = Date.now();
     return {
       id: SongParse.uid('song'),
+      kind: p.kind || 'song',          // 'song' | 'scripture' | 'announcement'
+      reference: p.reference || '',    // scripture only: "John 3:16 (NIV)"
       title: p.title || 'Untitled Song',
       authors: p.authors || '',
       copyright: p.copyright || '',
@@ -310,6 +312,34 @@
 
   function buildSlides(song, settings) {
     if (!song) return [];
+
+    // Prose was already divided into slide-sized pieces when it was parsed —
+    // by word count and at sentence boundaries, which lines-per-slide cannot
+    // do. Re-chunking it here would undo that.
+    if (song.kind === 'scripture' || song.kind === 'announcement') {
+      return (song.arrangement && song.arrangement.length
+        ? song.arrangement
+        : (song.sections || []).map((x) => x.id))
+        .map((sid, i) => {
+          const sec = (song.sections || []).filter((x) => x.id === sid)[0];
+          if (!sec) return null;
+          return {
+            id: song.id + ':' + i,
+            songId: song.id,
+            sectionId: sec.id,
+            sectionType: sec.type || song.kind,
+            label: song.kind === 'scripture'
+              ? (sec.number ? 'v' + sec.number : (song.reference || 'Scripture'))
+              : (song.title || 'Announcement'),
+            reference: song.reference || '',
+            partOf: 1,
+            part: 1,
+            lines: sec.lines,
+          };
+        })
+        .filter(Boolean);
+    }
+
     const per = song.slideLines || (settings || state.settings).defaultSlideLines || 4;
     const byId = {};
     (song.sections || []).forEach((s) => { byId[s.id] = s; });
@@ -327,4 +357,51 @@
             sectionId: sec.id,
             sectionType: sec.type,
             label: SongParse.sectionName(sec),
-            code: SongParse.sectionCode(sec
+            code: SongParse.sectionCode(sec),
+            partOf: chunks.length,
+            part: idx + 1,
+            lines,
+          });
+        });
+      });
+    return slides;
+  }
+
+  /* ---------- import / export ---------- */
+
+  function exportJson() {
+    return JSON.stringify({ exportedAt: new Date().toISOString(), data: state }, null, 2);
+  }
+
+  function importJson(text, mode) {
+    const parsed = JSON.parse(text);
+    const incoming = migrate(parsed && parsed.data ? parsed.data : parsed);
+    if (mode === 'replace') {
+      state = incoming;
+    } else {
+      Object.values(incoming.songs || {}).forEach((song) => {
+        const dupe = Object.values(state.songs).find((s) =>
+          s.title.toLowerCase() === String(song.title || '').toLowerCase());
+        if (!dupe) state.songs[song.id] = song;
+      });
+      Object.values(incoming.setlists || {}).forEach((sl) => {
+        if (!state.setlists[sl.id]) state.setlists[sl.id] = sl;
+      });
+    }
+    emit();
+    return state;
+  }
+
+  global.Store = {
+    load, subscribe, emit,
+    get state() { return load(); },
+    get settings() { return load().settings; },
+    songs: () => Object.values(load().songs),
+    song: (id) => load().songs[id],
+    addSong, updateSong, deleteSong, applyLyricEdit,
+    restoreSong, trashList, purgeFromTrash, emptyTrash,
+    activeSetlist, addSetlist, addToSetlist, removeFromSetlist, moveSetlistItem,
+    setTheme, setSettings, themeFor, DEFAULT_THEME,
+    buildSlides, exportJson, importJson,
+  };
+})(window);

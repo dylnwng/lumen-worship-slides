@@ -759,4 +759,95 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 return int(self.headers.get(header) or 0)
             except ValueError:
-    
+                return 0
+
+        mid = new_id("m")
+        db().execute(
+            """INSERT INTO media (id,name,kind,mime,bytes,thumb,width,height,size,created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (mid, name, "video" if mime.startswith("video/") else "image", mime,
+             sqlite3.Binary(raw), (self.headers.get("X-Media-Thumb") or "")[:400000],
+             num("X-Media-Width"), num("X-Media-Height"), len(raw), int(time.time() * 1000)),
+        )
+        db().commit()
+        return self._json(200, {"ok": True, "id": mid, "size": len(raw),
+                                "url": "api/media/%s/file" % mid})
+
+
+# -------------------------------------------------------------------- main
+
+def pick_port(preferred=8731):
+    import socket
+    for port in range(preferred, preferred + 40):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                sock.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise SystemExit("No free port found.")
+
+
+def main():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    init_db()
+
+    purged = purge_expired()
+    if purged:
+        print("  Cleared %d item(s) from the trash, older than %d days" % (purged, TRASH_DAYS))
+
+    port = pick_port()
+    url = "http://localhost:%d/" % port
+
+    counts = db().execute(
+        "SELECT (SELECT COUNT(*) FROM songs WHERE deleted_at IS NULL) AS songs,"
+        " (SELECT COUNT(*) FROM media) AS media,"
+        " (SELECT COUNT(*) FROM songs WHERE deleted_at IS NOT NULL) AS trashed"
+    ).fetchone()
+
+    print("")
+    print("  Lumen — worship slides")
+    print("  %s" % url)
+    print("  Library: %s" % DB_PATH)
+    print("  %d songs, %d backgrounds%s%s"
+          % (counts["songs"], counts["media"],
+             (", %d in trash" % counts["trashed"]) if counts["trashed"] else "",
+             "  (passcode set)" if passcode_set() else ""))
+    print("")
+    print("  Leave this window open while you use the app.")
+    print("  Press Ctrl-C when you're finished.")
+    print("")
+
+    try:
+        with open(PORT_FILE, "w", encoding="utf-8") as fh:
+            fh.write(str(port))
+        import atexit
+
+        def release_port_file(mine=str(port)):
+            try:
+                with open(PORT_FILE, "r", encoding="utf-8") as fh:
+                    if fh.read().strip() == mine:
+                        os.unlink(PORT_FILE)
+            except OSError:
+                pass
+
+        atexit.register(release_port_file)
+    except OSError:
+        pass
+
+    if "--no-browser" not in sys.argv:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+
+    mimetypes.add_type("text/javascript", ".js")
+    server = Server(("127.0.0.1", port), Handler)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n  Stopped.\n")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

@@ -246,7 +246,12 @@
     parts.text.style.textShadow = textShadow(theme, unit);
     parts.text.style.webkitTextStroke = theme.outline ? (theme.outline / 100 * unit).toFixed(2) + 'px rgba(0,0,0,.85)' : '';
 
-    const ft = theme.showFooter && showText ? footerText(opts.song, opts.settings) : '';
+    // A scripture slide's footer is its reference, not a copyright line.
+    let ft = '';
+    if (showText) {
+      if (slide.reference) ft = slide.reference;
+      else if (theme.showFooter) ft = footerText(opts.song, opts.settings);
+    }
 
     if (showText) {
       parts.text.innerHTML = slide.lines.map((l) => '<div class="ws-line">' + esc(l) + '</div>').join('');

@@ -292,6 +292,29 @@ lyrics publicly is not covered by a display licence.
 
 ---
 
+## Scripture and announcements
+
+*Add song* has three tabs: **Song**, **Scripture**, **Announcement**.
+
+Paste a passage straight from Bible Gateway or YouVersion and Lumen reads the
+reference off the top, drops the translation line and footnote markers like
+`[a]`, splits it at the verse numbers and divides long verses across slides —
+breaking at the end of a sentence where it can, a clause otherwise.
+
+Prose is measured in words rather than lines, because a lyric line is written
+to be one line and a sentence is not. *Words per slide* sets how much goes up
+at once. The reference prints along the bottom of every slide of the reading.
+
+Verse numbers are found by looking for numbers that climb in order, and the
+reference narrows that further when it gives a range. That is what keeps
+"five loaves" and "40 days and 40 nights" out of the verse markers while
+still catching a verse number that falls mid-sentence.
+
+Announcements take a title and some text; a blank line starts a new slide.
+
+Both sit in the library beside your songs, tagged so you can tell them apart,
+and drop into a service order the same way.
+
 ## Undo and the trash
 
 Nothing destructive is final straight away.

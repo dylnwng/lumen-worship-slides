@@ -7,6 +7,7 @@
 
   let selectedSongId = null;
   let librarySearchTerm = '';
+  let addKind = 'song';
   const defaultAddHint = 'Tip: paste the whole SongSelect text — author, copyright and CCLI number are picked up too.';
 
   /* ---------- toasts ---------- */
@@ -53,7 +54,15 @@
 
   /* ---------- rendering: library + setlist ---------- */
 
+  function kindTag(song) {
+    if (!song || !song.kind || song.kind === 'song') return '';
+    const label = song.kind === 'scripture' ? 'Word' : 'Notice';
+    return '<span class="kind-tag ' + song.kind + '">' + label + '</span>';
+  }
+
   function songSubtitle(song) {
+    if (song.kind === 'scripture') return song.reference || 'Scripture reading';
+    if (song.kind === 'announcement') return 'Announcement';
     const bits = [];
     if (song.authors) bits.push(song.authors);
     if (song.ccliNumber) bits.push('#' + song.ccliNumber);
@@ -86,7 +95,7 @@
     list.innerHTML = songs.map((song) => (
       '<li data-song="' + song.id + '" class="' + (song.id === selectedSongId ? 'active' : '') + '">' +
         '<div class="item-main">' +
-          '<div class="item-title">' + esc(song.title) + '</div>' +
+          '<div class="item-title">' + kindTag(song) + esc(song.title) + '</div>' +
           '<div class="item-sub">' + esc(songSubtitle(song)) + '</div>' +
         '</div>' +
         '<div class="item-tools">' +
@@ -469,6 +478,112 @@
       Store.addToSetlist(song.id, null);
       renderAll();
     }
+  }
+
+  /* ---------- adding scripture and announcements ---------- */
+
+  /* Tells you what the parser made of what you pasted, before you commit. */
+  function updateAddHintNow() {
+    const v = $('pasteArea').value;
+    const hint = $('addHint');
+    if (!v.trim()) { hint.textContent = defaultAddHint; return; }
+
+    if (addKind === 'scripture') {
+      const p = Scripture.parsePassage(v, { reference: $('addReference').value.trim() });
+      if (!p.sections.length) { hint.textContent = 'No passage text found yet.'; return; }
+      const verses = p.sections.filter((x) => x.number).length;
+      hint.textContent = (p.reference || 'Passage') + '  ·  ' + p.sections.length +
+        ' slide' + (p.sections.length === 1 ? '' : 's') +
+        (verses ? '  ·  ' + verses + ' verse' + (verses === 1 ? '' : 's') : '');
+      return;
+    }
+
+    if (addKind === 'announcement') {
+      const p = Scripture.parseAnnouncement($('addTitle').value.trim(), v, {});
+      hint.textContent = p.sections.length + ' slide' + (p.sections.length === 1 ? '' : 's') + '.';
+      return;
+    }
+
+    const p = SongParse.parseSong(v, null);
+    if (!p.sections.length) { hint.textContent = 'No lyrics detected yet.'; return; }
+    const title = ($('addTitle').value.trim() || p.title);
+    const parts = ['Detected: “' + title + '”', p.sections.map((x) => SongParse.sectionCode(x)).join(' ')];
+    if (p.ccliNumber) parts.push('CCLI #' + p.ccliNumber);
+    hint.textContent = parts.join('  ·  ');
+  }
+
+  function setAddKind(kind) {
+    addKind = kind;
+    document.querySelectorAll('#kindSwitch .kind-btn').forEach((b) => {
+      b.classList.toggle('on', b.dataset.kind === kind);
+    });
+    $('addRefWrap').hidden = kind !== 'scripture';
+    $('addWordsWrap').hidden = kind === 'song';
+    $('ssQuery').closest('.songselect-strip').hidden = kind !== 'song';
+
+    const heading = { song: 'Add a song', scripture: 'Add a scripture reading', announcement: 'Add an announcement' };
+    $('addHeading').textContent = heading[kind] || 'Add a song';
+
+    const pasteLabel = {
+      song: 'Paste lyrics (section labels like “Verse 1”, “Chorus”, “Bridge” are detected automatically)',
+      scripture: 'Paste the passage — verse numbers and the reference are picked out for you',
+      announcement: 'What should it say? A blank line starts a new slide.',
+    };
+    // keep the label's own <input>/<select> children; only the text changes
+    const label = $('pasteLabel');
+    if (label.firstChild && label.firstChild.nodeType === 3) label.firstChild.nodeValue = pasteLabel[kind] + ' ';
+
+    const area = $('pasteArea');
+    if (kind === 'scripture') {
+      area.placeholder = 'John 3:16-17 (NIV)\n\n16 For God so loved the world that he gave his one and only Son…\n17 For God did not send his Son into the world to condemn the world…';
+      $('addTitle').placeholder = 'e.g. Call to worship — leave blank to use the reference';
+    } else if (kind === 'announcement') {
+      area.placeholder = 'Youth group meets Thursday at 7pm in the hall.\n\nBring a friend.';
+      $('addTitle').placeholder = 'e.g. Youth group';
+    } else {
+      area.placeholder = 'Verse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\nChorus\nMy chains are gone, I\'ve been set free\n…';
+      $('addTitle').placeholder = 'e.g. How Great Is Our God';
+    }
+    updateAddHintNow();
+  }
+
+  function addScripture() {
+    const text = $('pasteArea').value;
+    const words = parseInt($('addWords').value, 10) || 30;
+    const parsed = Scripture.parsePassage(text, {
+      reference: $('addReference').value.trim(),
+      wordsPerSlide: words,
+    });
+    if (!parsed.sections.length) { toast('No passage text found to put on slides.', 'err'); return null; }
+
+    const song = Store.addSong({
+      kind: 'scripture',
+      reference: parsed.reference,
+      title: $('addTitle').value.trim() || parsed.reference || 'Scripture',
+      sections: parsed.sections,
+      arrangement: parsed.sections.map((x) => x.id),
+    });
+    toast('Added ' + (parsed.reference || 'the passage') + ' — ' + parsed.sections.length +
+          ' slide' + (parsed.sections.length === 1 ? '' : 's') + '.', 'ok');
+    selectSong(song.id, false);
+    return song;
+  }
+
+  function addAnnouncement() {
+    const title = $('addTitle').value.trim();
+    const words = parseInt($('addWords').value, 10) || 26;
+    const parsed = Scripture.parseAnnouncement(title, $('pasteArea').value, { wordsPerSlide: words });
+    if (!parsed.sections.length) { toast('Nothing to put on a slide.', 'err'); return null; }
+
+    const song = Store.addSong({
+      kind: 'announcement',
+      title: title || 'Announcement',
+      sections: parsed.sections,
+      arrangement: parsed.sections.map((x) => x.id),
+    });
+    toast('Added “' + (title || 'Announcement') + '”.', 'ok');
+    selectSong(song.id, false);
+    return song;
   }
 
   /* ---------- undo ---------- */
@@ -1042,11 +1157,19 @@
     if (sampleBtn) sampleBtn.addEventListener('click', loadSample);
 
     // add dialog
+    $('kindSwitch').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kind]');
+      if (b) setAddKind(b.dataset.kind);
+    });
+
     $('btnParseAdd').addEventListener('click', () => {
-      const song = addFromText($('pasteArea').value, null, $('addTitle').value);
+      const song = addKind === 'scripture' ? addScripture()
+                 : addKind === 'announcement' ? addAnnouncement()
+                 : addFromText($('pasteArea').value, null, $('addTitle').value);
       if (song) {
         $('pasteArea').value = '';
         $('addTitle').value = '';
+        $('addReference').value = '';
         $('addHint').textContent = defaultAddHint;
         closeModal('modalAdd');
       }
@@ -1065,23 +1188,13 @@
     let hintTimer = null;
     const updateAddHint = () => {
       if (hintTimer) clearTimeout(hintTimer);
-      hintTimer = setTimeout(() => {
-        const v = $('pasteArea').value;
-        if (!v.trim()) { $('addHint').textContent = defaultAddHint; return; }
-        const p = SongParse.parseSong(v, null);
-        if (!p.sections.length) {
-          $('addHint').textContent = 'No lyrics detected yet.';
-          return;
-        }
-        const title = ($('addTitle').value.trim() || p.title);
-        const parts = ['Detected: “' + title + '”', p.sections.map((s) => SongParse.sectionCode(s)).join(' ')];
-        if (p.ccliNumber) parts.push('CCLI #' + p.ccliNumber);
-        $('addHint').textContent = parts.join('  ·  ');
-      }, 120);
+      hintTimer = setTimeout(updateAddHintNow, 120);
     };
+
     $('pasteArea').addEventListener('input', updateAddHint);
     $('pasteArea').addEventListener('paste', () => setTimeout(updateAddHint, 20));
     $('addTitle').addEventListener('input', updateAddHint);
+    $('addReference').addEventListener('input', updateAddHint);
 
     // file inputs
     $('hiddenFileInput').addEventListener('change', (e) => { readFiles(e.target.files); e.target.value = ''; });
@@ -1313,4 +1426,216 @@
       Store.setTheme(Object.assign({ bgImage: '' }, THEME_PRESETS[parseInt(sw.dataset.preset, 10)]));
       themeChanged();
       syncSettingsForm();
-  
+    });
+
+    // settings dialog
+    bindTheme('stFont', 'fontFamily');
+    bindTheme('stWeight', 'fontWeight', (v) => parseInt(v, 10));
+    bindTheme('stSize', 'maxFontSize', parseFloat);
+    bindTheme('stLineHeight', 'lineHeight', parseFloat);
+    bindTheme('stLetter', 'letterSpacing', parseFloat);
+    bindTheme('stTextColor', 'textColor');
+    bindTheme('stUpper', 'uppercase');
+    bindTheme('stBgColor', 'bgColor');
+    bindTheme('stBgColor2', 'bgColor2');
+    bindTheme('stBgImage', 'bgImage');
+    bindTheme('stBgDim', 'bgDim', (v) => parseInt(v, 10));
+    bindTheme('stShadow', 'shadow', (v) => parseInt(v, 10));
+    bindTheme('stOutline', 'outline', (v) => parseInt(v, 10));
+    bindTheme('stPadding', 'padding', parseFloat);
+    bindTheme('stAlign', 'align');
+    bindTheme('stVAlign', 'vAlign');
+    bindTheme('stShowLabel', 'showLabel');
+    bindTheme('stShowFooter', 'showFooter');
+    bindTheme('stBgFit', 'bgFit');
+    bindTheme('stBgBlur', 'bgBlur', (v) => parseInt(v, 10));
+    bindTheme('stPanelColor', 'panelColor');
+    bindTheme('stPanelOpacity', 'panelOpacity', (v) => parseInt(v, 10));
+    bindTheme('stPanelBlur', 'panelBlur', (v) => parseInt(v, 10));
+    bindTheme('stPanelPadX', 'panelPadX', parseFloat);
+    bindTheme('stPanelPadY', 'panelPadY', parseFloat);
+    bindTheme('stPanelRadius', 'panelRadius', parseFloat);
+    bindTheme('stPanelWidth', 'panelWidth');
+    $('stPanelOn').addEventListener('change', (e) => {
+      Store.setTheme({ panelOn: e.target.checked });
+      toggleBgFields();
+      themeChanged();
+    });
+
+    $('stBgType').addEventListener('change', (e) => {
+      Store.setTheme({ bgType: e.target.value });
+      toggleBgFields();
+      themeChanged();
+    });
+
+    // looks
+    $('looksRow').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-look]');
+      if (btn) applyLook(parseInt(btn.dataset.look, 10));
+    });
+
+    // built-in scenes
+    $('sceneGrid').addEventListener('click', (e) => {
+      const tile = e.target.closest('[data-scene]');
+      if (!tile) return;
+      Store.setTheme({ bgType: 'image', bgMediaId: null, bgImage: Scenes.dataUri(tile.dataset.scene) });
+      syncSettingsForm();
+      renderSceneGrid();
+      renderMediaGrid();
+      themeChanged();
+    });
+
+    // background media library
+    $('btnAddMedia').addEventListener('click', () => $('hiddenMediaInput').click());
+    $('hiddenMediaInput').addEventListener('change', (e) => { addMediaFiles(e.target.files); e.target.value = ''; });
+    $('mediaGrid').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        e.stopPropagation();
+        const id = del.dataset.del;
+        if (!confirm('Remove this background from your library?')) return;
+        Media.remove(id).then(() => {
+          if (Store.settings.theme.bgMediaId === id) Store.setTheme({ bgMediaId: null });
+          renderMediaGrid();
+          themeChanged();
+          toast('Background removed.');
+        });
+        return;
+      }
+      const tile = e.target.closest('[data-media]');
+      if (!tile) return;
+      const id = tile.dataset.media || null;
+      Store.setTheme(id ? { bgMediaId: id, bgType: 'image' } : { bgMediaId: null });
+      renderMediaGrid();
+      themeChanged();
+    });
+    $('stDefaultLines').addEventListener('change', (e) => {
+      Store.setSettings({ defaultSlideLines: parseInt(e.target.value, 10) });
+      const song = selectedSong();
+      if (song) Present.refresh(Store.song(song.id));
+      renderAll();
+    });
+    $('stLicense').addEventListener('input', (e) => {
+      Store.setSettings({ ccliLicense: e.target.value.replace(/[^0-9]/g, '') });
+      themeChanged();
+    });
+    $('btnResetTheme').addEventListener('click', () => {
+      Store.setTheme(Object.assign({}, Store.DEFAULT_THEME));
+      syncSettingsForm();
+      themeChanged();
+      syncQuickTheme();
+      toast('Theme reset.');
+    });
+    $('btnTrash').addEventListener('click', () => openModal('modalTrash'));
+    $('btnUndo').addEventListener('click', doUndo);
+
+    $('trashList').addEventListener('click', (e) => {
+      const li = e.target.closest('li[data-trash]');
+      const act = e.target.closest('[data-act]');
+      if (!li || !act) return;
+      const id = li.dataset.trash;
+      const entry = Store.state.trash[id];
+      const title = entry && entry.song ? entry.song.title : 'that song';
+
+      if (act.dataset.act === 'restore') {
+        Store.restoreSong(id);
+        selectedSongId = id;
+        if (typeof Api !== 'undefined' && Api.state.available && Api.state.signedIn) {
+          Api.saveSong(Store.song(id)).catch(() => {});
+        }
+        renderAll();
+        renderTrash();
+        toast('“' + title + '” restored.', 'ok');
+        return;
+      }
+
+      if (!confirm('Delete “' + title + '” for good? This cannot be undone.')) return;
+      Store.purgeFromTrash(id);
+      if (typeof Api !== 'undefined' && Api.state.available && Api.state.signedIn) {
+        fetch('api/trash/' + encodeURIComponent(id), { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+      }
+      renderTrash();
+      toast('Deleted for good.');
+    });
+
+    $('btnEmptyTrash').addEventListener('click', () => {
+      const n = Store.trashList().length;
+      if (!n) return;
+      if (!confirm('Empty the trash? ' + n + ' song' + (n === 1 ? '' : 's') + ' will be gone for good.')) return;
+      Store.emptyTrash();
+      if (typeof Api !== 'undefined' && Api.state.available && Api.state.signedIn) {
+        fetch('api/trash', { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+      }
+      renderTrash();
+      toast('Trash emptied.');
+    });
+
+    $('btnExport').addEventListener('click', () => {
+      downloadFile('lumen-library-' + new Date().toISOString().slice(0, 10) + '.json', Store.exportJson(), 'application/json');
+      toast('Backup downloaded.', 'ok');
+    });
+    $('btnImportLib').addEventListener('click', () => $('hiddenLibInput').click());
+    $('btnReportCsv').addEventListener('click', () => {
+      downloadFile('song-usage-' + new Date().toISOString().slice(0, 10) + '.csv', usageCsv(), 'text/csv;charset=utf-8');
+      toast('CSV downloaded — useful for CCLI reporting.', 'ok');
+    });
+  }
+
+  /* ---------- boot ---------- */
+
+  function boot() {
+    Store.load();
+    wire();
+    Present.subscribe(() => { renderPreviews(); renderGrid(); renderSetlist(); renderListen(); });
+    Listen.subscribe(renderListen);
+    Store.subscribe(() => { /* persistence handled in store; UI redraws explicitly */ });
+
+    const songs = Store.songs();
+    if (songs.length) {
+      const sl = Store.activeSetlist();
+      const first = (sl && sl.items.length && Store.song(sl.items[0].songId)) || songs[0];
+      selectedSongId = first.id;
+    }
+    renderAll();
+    syncSettingsForm();
+
+    // a background blob finished loading from IndexedDB — draw it
+    window.addEventListener('media:ready', () => {
+      renderGrid();
+      renderPreviews();
+      renderSettingsPreview();
+      Present.push();
+    });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { renderGrid(); renderPreviews(); renderSettingsPreview(); }, 120);
+    });
+
+    // Connect to the backend, if one is serving us.
+    if (typeof Sync !== 'undefined') {
+      Sync.init().then((r) => {
+        if (!r.available) {
+          // statically hosted: browser storage only, media stays in IndexedDB
+          return;
+        }
+        if (r.needsPasscode) { askPasscode(); return; }
+        Media.useServer(true);
+        const first = Store.songs()[0];
+        if (!selectedSongId && first) selectedSongId = first.id;
+        renderAll();
+        if (r.songs) toast('Library loaded (' + r.songs + ' songs) from the shared database.', 'ok');
+      }).catch((e) => console.warn('sync init failed', e));
+    }
+
+    consumeShareLink();
+
+    if (!songs.length && !Share.pendingFromUrl()) setTimeout(() => openModal('modalHelp'), 400);
+  }
+
+  global.WS_UI = { toast, handleKey, advanceToNextSongInSet, renderAll };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})(window);
