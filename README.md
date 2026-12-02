@@ -52,7 +52,9 @@ all behave best there.
 2. **Set the arrangement.** The chip bar under the title is the running order
    (`V1 C V2 C B C C`). Click *add* chips to repeat a section, drag chips to
    reorder, click `×` to remove. Slides rebuild instantly.
-3. **Build the service order** in the left panel, in the order you'll sing.
+3. **Build the service order** in the left panel. Drag the grip (⠇) on the
+   left of a row to reorder, or use the ↑ ↓ buttons. Arrangement chips drag
+   the same way. Both work with a finger on a tablet, and both are undoable.
 4. **Connect the projector** and set your displays to **Extended**, not Mirrored.
    Press *Open output screen*, drag that window onto the projector, press **F**
    for fullscreen.

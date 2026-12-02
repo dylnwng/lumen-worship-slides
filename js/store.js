@@ -265,6 +265,16 @@
     emit();
   }
 
+  /* Move an item to an arbitrary position, for dragging. */
+  function reorderSetlist(from, to) {
+    const sl = activeSetlist();
+    if (!sl) return;
+    if (from < 0 || to < 0 || from >= sl.items.length || to >= sl.items.length) return;
+    const [item] = sl.items.splice(from, 1);
+    sl.items.splice(to, 0, item);
+    emit();
+  }
+
   function moveSetlistItem(itemId, delta) {
     const sl = activeSetlist();
     if (!sl) return;
@@ -400,7 +410,7 @@
     song: (id) => load().songs[id],
     addSong, updateSong, deleteSong, applyLyricEdit,
     restoreSong, trashList, purgeFromTrash, emptyTrash,
-    activeSetlist, addSetlist, addToSetlist, removeFromSetlist, moveSetlistItem,
+    activeSetlist, addSetlist, addToSetlist, removeFromSetlist, moveSetlistItem, reorderSetlist,
     setTheme, setSettings, themeFor, DEFAULT_THEME,
     buildSlides, exportJson, importJson,
   };

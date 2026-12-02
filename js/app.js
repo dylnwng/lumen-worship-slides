@@ -127,6 +127,7 @@
       const isLive = Present.live.songId === song.id;
       return '<li data-item="' + item.id + '" data-song="' + song.id + '" class="' +
           (isLive ? 'playing' : (song.id === selectedSongId ? 'active' : '')) + '">' +
+          '<span class="grip" title="Drag to reorder">\u2807</span>' +
           '<span class="seq">' + (i + 1) + '</span>' +
           '<div class="item-main">' +
             '<div class="item-title">' + esc(song.title) + '</div>' +
@@ -178,7 +179,7 @@
     chips.innerHTML = (song.arrangement || []).map((sid, i) => {
       const sec = byId[sid];
       if (!sec) return '';
-      return '<span class="chip" draggable="true" data-pos="' + i + '" data-sec="' + sid + '" ' +
+      return '<span class="chip" data-pos="' + i + '" data-sec="' + sid + '" ' +
         'style="--chip:' + chipColor(sec.type) + '" title="Drag to reorder">' +
         esc(SongParse.sectionCode(sec)) + '<span class="x" data-act="rmchip">×</span></span>';
     }).join('');
@@ -1337,36 +1338,37 @@
       renderAll();
     });
 
-    let dragFrom = null;
-    $('arrChips').addEventListener('dragstart', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      dragFrom = parseInt(chip.dataset.pos, 10);
-      chip.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', String(dragFrom));
+    // Dragging to reorder, for both the service order and the arrangement.
+    // Pointer events rather than HTML5 drag-and-drop, so it works on a tablet.
+    DragSort.attach($('setlist'), {
+      itemSelector: 'li[data-item]',
+      // only from the grip: a finger dragging anywhere else should still
+      // scroll the list rather than rearrange the service
+      handleSelector: '.grip',
+      onDrop: (from, to) => {
+        const sl = Store.activeSetlist();
+        if (!sl) return;
+        const order = sl.items.slice();
+        Undo.record('reordering the service', () => {
+          const live = Store.activeSetlist();
+          if (live) { live.items = order; Store.emit(); renderAll(); }
+        });
+        Store.reorderSetlist(from, to);
+        renderAll();
+      },
     });
-    $('arrChips').addEventListener('dragend', (e) => {
-      const chip = e.target.closest('.chip');
-      if (chip) chip.classList.remove('dragging');
-    });
-    $('arrChips').addEventListener('dragover', (e) => { e.preventDefault(); });
-    $('arrChips').addEventListener('drop', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const chip = e.target.closest('.chip');
-      const song = selectedSong();
-      if (!song || dragFrom == null) return;
-      const to = chip ? parseInt(chip.dataset.pos, 10) : song.arrangement.length - 1;
-      if (to === dragFrom) return;
-      Undo.recordSongChange('reordering the arrangement', song);
-      const arr = song.arrangement.slice();
-      const [moved] = arr.splice(dragFrom, 1);
-      arr.splice(to, 0, moved);
-      dragFrom = null;
-      Store.updateSong(song.id, { arrangement: arr });
-      Present.refresh(Store.song(song.id));
-      renderAll();
+
+    DragSort.attach($('arrChips'), {
+      itemSelector: '.chip:not(.ghost)',
+      orientation: 'inline',
+      onDrop: (from, to) => {
+        const song = selectedSong();
+        if (!song) return;
+        Undo.recordSongChange('reordering the arrangement', song);
+        Store.updateSong(song.id, { arrangement: DragSort.move(song.arrangement, from, to) });
+        Present.refresh(Store.song(song.id));
+        renderAll();
+      },
     });
 
     // slide grid

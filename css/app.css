@@ -478,3 +478,28 @@ textarea:focus { outline: 2px solid rgba(76,141,255,.4); }
 }
 .kind-tag.scripture { background: rgba(16,185,129,.18); color: #6ee7b7; }
 .kind-tag.announcement { background: rgba(251,191,36,.18); color: #fcd34d; }
+
+/* ░░ drag to reorder ░░ */
+.grip {
+  flex: none; width: 14px; text-align: center; cursor: grab;
+  color: #44506a; font-size: 13px; line-height: 1; user-select: none;
+  touch-action: none;                 /* the handle drags; the list still scrolls */
+}
+.grip:hover { color: var(--text); }
+.ds-active .grip { cursor: grabbing; }
+
+.arr-chips .chip { touch-action: none; }   /* chips do not scroll, so drag anywhere on them */
+
+.ds-dragging {
+  opacity: .75;
+  position: relative;
+  z-index: 30;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0,0,0,.45);
+  border-radius: 7px;
+}
+.ds-active { user-select: none; }
+
+.ds-marker { background: var(--accent); border-radius: 2px; pointer-events: none; }
+#setlist .ds-marker { box-shadow: 0 0 6px rgba(76,141,255,.7); }
+#arrChips .ds-marker { box-shadow: 0 0 6px rgba(76,141,255,.7); }
