@@ -55,6 +55,7 @@ export LUMEN_DATA="$DATA"
 fail() { osascript -e "display alert \"Lumen\" message \"$1\""; exit 1; }
 mkdir -p "$DATA"
 
+
 # Only the standard library is needed, so prefer a plain system interpreter
 # over whatever python3 happens to be first on PATH.
 PY=""
@@ -97,10 +98,38 @@ URL="http://localhost:$PORT/"
 # the binary adds a clean app window to the copy already running.
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 EDGE="/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+# Bring an existing Lumen window to the front rather than opening another.
+# Without this, every launch stacked up one more window.
+# macOS asks once for permission to control the browser; if that is refused
+# the worst case is the old behaviour, a second window.
+focus_existing() {
+  osascript 2>/dev/null <<OSA
+tell application "$1"
+  set wasFound to false
+  repeat with w in windows
+    repeat with t in tabs of w
+      if URL of t starts with "$URL" then
+        set index of w to 1
+        set wasFound to true
+        exit repeat
+      end if
+    end repeat
+    if wasFound then exit repeat
+  end repeat
+  if wasFound then activate
+  return wasFound
+end tell
+OSA
+}
+
 if [ -x "$CHROME" ]; then
-  "$CHROME" --app="$URL" >/dev/null 2>&1 &
+  if [ "$(focus_existing 'Google Chrome')" != "true" ]; then
+    "$CHROME" --app="$URL" >/dev/null 2>&1 &
+  fi
 elif [ -x "$EDGE" ]; then
-  "$EDGE" --app="$URL" >/dev/null 2>&1 &
+  if [ "$(focus_existing 'Microsoft Edge')" != "true" ]; then
+    "$EDGE" --app="$URL" >/dev/null 2>&1 &
+  fi
 else
   open "$URL"
 fi
@@ -121,6 +150,14 @@ if [ -f "$SRC/icon.svg" ]; then
   done
   iconutil -c icns "$SET" -o "$DEST/Contents/Resources/lumen.icns" >/dev/null 2>&1 || true
 fi
+
+# An unsigned bundle is re-verified by macOS on every single launch, which is
+# most of the wait before the window appears. An ad-hoc signature costs
+# nothing, needs no developer account, and lets that result be cached.
+xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+codesign --force --sign - --timestamp=none "$DEST" >/dev/null 2>&1 \
+  && echo "  Signed (ad-hoc), so macOS stops re-checking it each time" \
+  || echo "  Could not sign; it will still work, just slower to open"
 
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
 
