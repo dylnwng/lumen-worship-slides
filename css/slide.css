@@ -91,3 +91,29 @@
   border-radius: 6px;
   overflow: hidden;
 }
+
+/* logo slide */
+.ws-slide .ws-logo {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  height: auto;
+  max-width: 86%;
+  max-height: 76%;
+  object-fit: contain;      /* never stretch a church's logo */
+  pointer-events: none;
+}
+
+/* pre-service countdown */
+.ws-slide .ws-countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.ws-slide .ws-count-time { font-variant-numeric: tabular-nums; line-height: 1; }
+.ws-slide .ws-count-note { opacity: .9; }

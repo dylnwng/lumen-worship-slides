@@ -6,7 +6,8 @@
     songId: null,
     slides: [],
     index: -1,
-    mode: 'normal',     // normal | black | clear
+    mode: 'normal',     // normal | black | clear | logo | countdown
+    countdownTo: 0,     // epoch ms the countdown is counting towards
     outputOpen: false,
     stageOpen: false,
     auto: { on: false, seconds: 20 },
@@ -38,6 +39,8 @@
         copyright: song.copyright, ccliNumber: song.ccliNumber,
       } : null,
       mode: live.mode,
+      countdownTo: live.countdownTo,
+      countdownNote: Store.settings.theme.countdownNote,
     };
   }
 
@@ -197,6 +200,22 @@
     if (live.mode === 'normal') armAuto(); else clearAuto();
   }
 
+  /* Count down to a moment, then hold on the welcome text. Minutes rather
+     than a clock time: "we start in ten minutes" is how anyone actually
+     thinks about it two minutes before a service. */
+  function startCountdown(minutes) {
+    live.countdownTo = Date.now() + Math.max(0, minutes) * 60000;
+    live.mode = 'countdown';
+    clearAuto();
+    push();
+  }
+
+  function stopCountdown() {
+    live.countdownTo = 0;
+    if (live.mode === 'countdown') live.mode = 'normal';
+    push();
+  }
+
   /* ---------- stage display ---------- */
 
   function openStage() {
@@ -246,6 +265,7 @@
     isOutputOpen: () => !!(outputWin && !outputWin.closed),
     isStageOpen: () => !!(stageWin && !stageWin.closed),
     setAuto, armAuto, clearAuto,
+    startCountdown, stopCountdown,
     load, refresh, go, next, prev, setMode,
     currentSlide, nextSlide, payload,
   };

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
-<link rel="stylesheet" href="css/slide.css?v=1.5.7">
+<link rel="stylesheet" href="css/slide.css?v=1.6.1">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
   #stage { position: fixed; inset: 0; }
@@ -34,19 +34,30 @@
   </div>
 
 <script src="js/api.js?v=1.6.0"></script>
-<script src="js/media.js?v=1.5.7"></script>
-<script src="js/render.js?v=1.5.7"></script>
+<script src="js/media.js?v=1.6.1"></script>
+<script src="js/render.js?v=1.6.1"></script>
 <script>
 (function () {
   'use strict';
   var stage = document.getElementById('stage');
   var current = null;
 
+  var ticker = null;
+
   function draw() {
     if (!current) return;
     SlideRender.renderSlide(stage, current);
+
+    // A countdown has to redraw itself; nothing else sends it a new state.
+    if (current.mode === 'countdown') {
+      if (!ticker) ticker = setInterval(function () { SlideRender.renderSlide(stage, current); }, 250);
+    } else if (ticker) {
+      clearInterval(ticker);
+      ticker = null;
+    }
     document.body.classList.toggle('has-content',
       current.mode === 'black' || current.mode === 'clear' ||
+      current.mode === 'logo' || current.mode === 'countdown' ||
       !!(current.slide && current.slide.lines && current.slide.lines.length));
   }
 
@@ -55,6 +66,15 @@
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'ws:state') { current = msg.payload; draw(); }
   });
+
+  // Backgrounds and logos stored by the backend are fetched by URL, but only
+  // once Media knows there is a backend. Without this the output window falls
+  // back to its own empty IndexedDB and paints nothing.
+  if (typeof Api !== 'undefined' && typeof Media !== 'undefined') {
+    Api.probe().then(function (info) {
+      if (info && info.available) { Media.useServer(true); draw(); }
+    }).catch(function () {});
+  }
 
   window.addEventListener('resize', draw);
   // a background photo or video finished loading out of IndexedDB

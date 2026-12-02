@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
-<link rel="stylesheet" href="css/slide.css?v=1.5.7">
-<link rel="stylesheet" href="css/app.css?v=1.5.7">
+<link rel="stylesheet" href="css/slide.css?v=1.6.1">
+<link rel="stylesheet" href="css/app.css?v=1.6.1">
 </head>
 <body>
 
@@ -120,7 +120,14 @@
       <div class="transport">
         <button class="btn toggle" id="btnBlack" title="Black screen (B)">Black</button>
         <button class="btn toggle" id="btnClear" title="Clear text, keep background (C)">Clear text</button>
+        <button class="btn toggle" id="btnLogo" title="Show the logo slide (L)">Logo</button>
       </div>
+      <label class="auto-row" id="countdownRow">
+        <span>Countdown</span>
+        <input type="number" id="countdownMins" min="1" max="120" step="1" value="5">
+        <span>min</span>
+        <button class="btn small" id="btnCountdown">Start</button>
+      </label>
       <label class="auto-row">
         <input type="checkbox" id="autoOn">
         <span>Auto-advance every</span>
@@ -322,6 +329,20 @@
 
           <label class="field" id="stBgDimWrap">Darken background <input type="range" id="stBgDim" min="0" max="90" step="5"></label>
 
+          <h3>Logo slide</h3>
+          <p class="tiny">What goes up before the service starts. Press <b>L</b>, or the Logo button.</p>
+          <div class="media-grid" id="logoGrid"></div>
+          <div class="btn-row">
+            <button class="btn small" id="btnAddLogo">+ Add logo image</button>
+          </div>
+          <label class="field block">…or an image URL
+            <input type="text" id="stLogoImage" placeholder="https://…">
+          </label>
+          <label class="field">Logo size <input type="range" id="stLogoScale" min="10" max="90" step="2"></label>
+          <label class="field block">Countdown message
+            <input type="text" id="stCountdownNote" placeholder="Welcome">
+          </label>
+
           <h3>Text panel</h3>
           <p class="tiny">A translucent band behind the lyrics — the readable way to put dark text on a bright photo.</p>
           <label class="check"><input type="checkbox" id="stPanelOn"> Panel behind the text</label>
@@ -450,21 +471,22 @@
 <input type="file" id="hiddenFileInput" multiple accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,.usr,.xml,.json,.text" hidden>
 <input type="file" id="hiddenLibInput" accept=".json" hidden>
 <input type="file" id="hiddenMediaInput" multiple accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
+<input type="file" id="hiddenLogoInput" accept="image/*" hidden>
 
-<script src="js/parse.js?v=1.5.7"></script>
+<script src="js/parse.js?v=1.6.1"></script>
 <script src="js/api.js?v=1.6.0"></script>
-<script src="js/media.js?v=1.5.7"></script>
-<script src="js/scenes.js?v=1.5.7"></script>
-<script src="js/store.js?v=1.5.7"></script>
-<script src="js/render.js?v=1.5.7"></script>
-<script src="js/present.js?v=1.5.7"></script>
-<script src="js/share.js?v=1.5.7"></script>
-<script src="js/sync.js?v=1.5.7"></script>
-<script src="js/listen.js?v=1.5.7"></script>
-<script src="js/scripture.js?v=1.5.7"></script>
-<script src="js/dragsort.js?v=1.5.7"></script>
-<script src="js/undo.js?v=1.5.7"></script>
-<script src="js/app.js?v=1.5.7"></script>
+<script src="js/media.js?v=1.6.1"></script>
+<script src="js/scenes.js?v=1.6.1"></script>
+<script src="js/store.js?v=1.6.1"></script>
+<script src="js/render.js?v=1.6.1"></script>
+<script src="js/present.js?v=1.6.1"></script>
+<script src="js/share.js?v=1.6.1"></script>
+<script src="js/sync.js?v=1.6.1"></script>
+<script src="js/listen.js?v=1.6.1"></script>
+<script src="js/scripture.js?v=1.6.1"></script>
+<script src="js/dragsort.js?v=1.6.1"></script>
+<script src="js/undo.js?v=1.6.1"></script>
+<script src="js/app.js?v=1.6.1"></script>
 <script>
   // Offline support.
   //

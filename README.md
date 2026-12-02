@@ -68,6 +68,7 @@ all behave best there.
 | `←` | Previous slide |
 | `B` | Black the screen |
 | `C` | Clear the lyrics, keep the background |
+| `L` | Show the logo slide |
 | `1`–`9` | Jump to slide number |
 | `Home` / `End` | First / last slide |
 | `F` | Fullscreen — press this **on the output window** |
@@ -293,6 +294,21 @@ ProPresenter. Sharing links with your own team is fine; publishing a library of
 lyrics publicly is not covered by a display licence.
 
 ---
+
+## Before the service starts
+
+- **Logo slide** — press **L** or the Logo button and the screen shows your
+  church's logo over the current background, whatever song happens to be
+  loaded. Pick the image under *Theme & settings → Logo slide*: add one, or
+  reuse a background photo you already have. The logo is sized as a share of
+  the screen width and never stretched.
+- **Countdown** — set the minutes next to the transport buttons and press
+  *Start*. The output screen counts down in large figures with a message
+  underneath ("Welcome"), and when it reaches zero it holds on the message
+  rather than sitting at 0:00. The operator's preview counts down too, so you
+  are not guessing.
+
+Both live in the backend's settings, so they are the same on every machine.
 
 ## Scripture and announcements
 

@@ -35,6 +35,25 @@
     return global.Media.ensure(theme.bgMediaId);
   }
 
+  function logoSource(theme) {
+    if (theme.logoMediaId && typeof global.Media !== 'undefined') {
+      const hit = global.Media.ensure(theme.logoMediaId);
+      if (hit) return hit.url;
+      return '';                       // still loading; media:ready will redraw
+    }
+    return theme.logoImage || '';
+  }
+
+  /* mm:ss, or h:mm:ss once it is worth showing hours. */
+  function formatRemaining(ms) {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = total % 60;
+    const pad = (n) => (n < 10 ? '0' + n : String(n));
+    return h ? h + ':' + pad(m) + ':' + pad(sec) : m + ':' + pad(sec);
+  }
+
   function textShadow(theme, unit) {
     const amt = Math.max(0, Math.min(100, theme.shadow == null ? 50 : theme.shadow));
     if (!amt) return 'none';
@@ -62,6 +81,8 @@
       '<div class="ws-dim"></div>' +
       '<div class="ws-label"></div>' +
       '<div class="ws-body"><div class="ws-panel"><div class="ws-text"></div></div></div>' +
+      '<img class="ws-logo" alt="">' +
+      '<div class="ws-countdown"><div class="ws-count-time"></div><div class="ws-count-note"></div></div>' +
       '<div class="ws-footer"></div>';
     box._ws = {
       bg: box.querySelector('.ws-bg'),
@@ -71,6 +92,10 @@
       panel: box.querySelector('.ws-panel'),
       text: box.querySelector('.ws-text'),
       footer: box.querySelector('.ws-footer'),
+      logo: box.querySelector('.ws-logo'),
+      countdown: box.querySelector('.ws-countdown'),
+      countTime: box.querySelector('.ws-count-time'),
+      countNote: box.querySelector('.ws-count-note'),
       video: null,
     };
     return box._ws;
@@ -83,6 +108,8 @@
 
     if (mode === 'black') {
       stopVideo(parts);
+      if (parts.logo) parts.logo.style.display = 'none';
+      if (parts.countdown) parts.countdown.style.display = 'none';
       bg.style.backgroundImage = 'none';
       bg.style.backgroundColor = '#000';
       bg.style.filter = 'none';
@@ -217,6 +244,41 @@
     paintBackground(parts, theme, mode, unit);
 
     const showText = mode === 'normal' && slide && slide.lines && slide.lines.length;
+    const showLogo = mode === 'logo';
+    const showCountdown = mode === 'countdown';
+
+    // logo: sized as a share of the slide width, never stretched
+    const logoUrl = showLogo ? logoSource(theme) : '';
+    parts.logo.style.display = showLogo && logoUrl ? 'block' : 'none';
+    if (showLogo && logoUrl && parts.logo.getAttribute('src') !== logoUrl) {
+      parts.logo.setAttribute('src', logoUrl);
+    }
+    if (showLogo) {
+      const scale = Math.max(5, Math.min(100, theme.logoScale == null ? 42 : theme.logoScale));
+      parts.logo.style.width = scale * unit + 'px';
+    }
+
+    // countdown to the start of the service
+    parts.countdown.style.display = showCountdown ? 'flex' : 'none';
+    if (showCountdown) {
+      const remaining = (opts.countdownTo || 0) - Date.now();
+      const done = remaining <= 0;
+      parts.countTime.textContent = done ? (theme.countdownDoneText || '') : formatRemaining(remaining);
+      parts.countTime.style.fontSize = unit * (done ? 6 : 13) + 'px';
+      parts.countTime.style.color = theme.textColor || '#fff';
+      parts.countTime.style.fontFamily = theme.fontFamily || 'sans-serif';
+      parts.countTime.style.fontWeight = theme.fontWeight || 700;
+      parts.countTime.style.textShadow = textShadow(theme, unit);
+
+      const note = done ? '' : (opts.countdownNote || theme.countdownNote || '');
+      parts.countNote.textContent = note;
+      parts.countNote.style.display = note ? 'block' : 'none';
+      parts.countNote.style.fontSize = unit * 3.4 + 'px';
+      parts.countNote.style.color = theme.textColor || '#fff';
+      parts.countNote.style.fontFamily = theme.fontFamily || 'sans-serif';
+      parts.countNote.style.marginTop = unit * 2 + 'px';
+      parts.countNote.style.textShadow = textShadow(theme, unit);
+    }
 
     parts.body.style.padding = (theme.padding == null ? 7 : theme.padding) * unit + 'px';
     parts.body.style.alignItems = theme.vAlign === 'top' ? 'flex-start' : theme.vAlign === 'bottom' ? 'flex-end' : 'center';

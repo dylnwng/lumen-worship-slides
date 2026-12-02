@@ -38,6 +38,13 @@
     shadow: 55,
     outline: 0,
     padding: 7,            // % of slide width
+    // what goes up before the service starts
+    logoMediaId: null,
+    logoImage: '',
+    logoScale: 42,              // % of the slide width
+    countdownNote: 'Welcome',
+    countdownDoneText: 'Welcome',
+
     showLabel: false,      // show "Verse 1" on the output slide
     showFooter: true,      // CCLI footer
   };

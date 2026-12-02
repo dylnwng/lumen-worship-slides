@@ -8,6 +8,7 @@
   let selectedSongId = null;
   let librarySearchTerm = '';
   let addKind = 'song';
+  let previewTicker = null;
   const defaultAddHint = 'Tip: paste the whole SongSelect text — author, copyright and CCLI number are picked up too.';
 
   /* ---------- toasts ---------- */
@@ -38,7 +39,7 @@
     $(id).hidden = false;
     const focusable = $(id).querySelector('input, textarea, select, button');
     if (focusable) setTimeout(() => focusable.focus(), 30);
-    if (id === 'modalSettings') { renderLooks(); renderSceneGrid(); renderMediaGrid(); renderSettingsPreview(); }
+    if (id === 'modalSettings') { renderLooks(); renderSceneGrid(); renderMediaGrid(); renderLogoGrid(); renderSettingsPreview(); }
     if (id === 'modalTrash') renderTrash();
   }
   function closeModal(id) { $(id).hidden = true; }
@@ -270,7 +271,17 @@
 
     SlideRender.renderSlide($('livePreview'), {
       slide: cur, theme, song, settings: Store.settings, mode: Present.live.mode,
+      countdownTo: Present.live.countdownTo,
+      countdownNote: Store.settings.theme.countdownNote,
     });
+
+    // the preview has to tick too, or the operator cannot see the clock move
+    if (Present.live.mode === 'countdown') {
+      if (!previewTicker) previewTicker = setInterval(renderPreviews, 400);
+    } else if (previewTicker) {
+      clearInterval(previewTicker);
+      previewTicker = null;
+    }
     SlideRender.renderSlide($('nextPreview'), {
       slide: nxt, theme, song, settings: Store.settings, mode: 'normal',
     });
@@ -278,11 +289,18 @@
     $('liveLabel').textContent = cur
       ? cur.label + (cur.partOf > 1 ? ' (' + cur.part + '/' + cur.partOf + ')' : '') +
         '  ·  ' + (Present.live.index + 1) + '/' + Present.live.slides.length
-      : (Present.live.mode === 'black' ? 'Black' : Present.live.mode === 'clear' ? 'Text cleared' : '—');
+      : Present.live.mode === 'black' ? 'Black'
+      : Present.live.mode === 'clear' ? 'Text cleared'
+      : Present.live.mode === 'logo' ? 'Logo'
+      : Present.live.mode === 'countdown' ? 'Countdown'
+      : '—';
     $('nextLabel').textContent = nxt ? nxt.label : (Present.live.slides.length ? 'End of song' : '—');
 
     $('btnBlack').classList.toggle('on', Present.live.mode === 'black');
     $('btnClear').classList.toggle('on', Present.live.mode === 'clear');
+    $('btnLogo').classList.toggle('on', Present.live.mode === 'logo');
+    $('btnCountdown').textContent = Present.live.mode === 'countdown' ? 'Stop' : 'Start';
+    $('countdownRow').classList.toggle('on', Present.live.mode === 'countdown');
     $('btnPrev').disabled = !Present.live.slides.length;
     $('btnNext').disabled = !Present.live.slides.length;
 
@@ -291,6 +309,8 @@
     pill.className = 'pill' + (open && cur && Present.live.mode === 'normal' ? ' live' : '');
     pill.textContent = !open ? 'Output closed'
       : Present.live.mode === 'black' ? 'Output black'
+      : Present.live.mode === 'logo' ? 'Logo slide'
+      : Present.live.mode === 'countdown' ? 'Counting down'
       : Present.live.mode === 'clear' ? 'Background only'
       : cur ? 'LIVE' : 'Output ready';
     $('btnOpenOutput').textContent = open ? 'Close output screen' : 'Open output screen';
@@ -899,6 +919,29 @@
     }).join('');
   }
 
+  /* ---------- the logo slide ---------- */
+
+  function renderLogoGrid() {
+    const grid = $('logoGrid');
+    if (!grid) return;
+    const th = Store.settings.theme;
+    Media.list().then((items) => {
+      const pics = items.filter((it) => it.type === 'image');
+      grid.innerHTML =
+        '<div class="media-tile none' + (!th.logoMediaId && !th.logoImage ? ' on' : '') +
+          '" data-logo=""><span>None</span></div>' +
+        pics.map((it) => {
+          const bg = it.thumb ? 'background-image:url(' + it.thumb + ')' : '';
+          return '<div class="media-tile' + (it.id === th.logoMediaId ? ' on' : '') +
+            '" data-logo="' + it.id + '" title="' + esc(it.name) + '" style="' + bg + '"></div>';
+        }).join('');
+      if (!pics.length) {
+        grid.innerHTML += '<div class="tiny" style="grid-column:1/-1;padding:8px">' +
+          'Add a logo image, or reuse one of your background photos.</div>';
+      }
+    });
+  }
+
   /* ---------- background media library ---------- */
 
   function renderMediaGrid() {
@@ -991,6 +1034,9 @@
     $('stBgImage').value = th.bgImage || '';
     $('stBgDim').value = th.bgDim == null ? 35 : th.bgDim;
     $('stBgFit').value = th.bgFit || 'cover';
+    $('stLogoImage').value = th.logoImage && th.logoImage.indexOf('data:') === 0 ? '' : (th.logoImage || '');
+    $('stLogoScale').value = th.logoScale == null ? 42 : th.logoScale;
+    $('stCountdownNote').value = th.countdownNote == null ? 'Welcome' : th.countdownNote;
     $('stBgBlur').value = th.bgBlur || 0;
     $('stPanelOn').checked = !!th.panelOn;
     $('stPanelColor').value = th.panelColor || '#ffffff';
@@ -1081,6 +1127,15 @@
     if (key === 'ArrowLeft' || key === 'PageUp') { Present.prev(); return true; }
     if (key === 'b' || key === 'B') { Present.setMode('black'); return true; }
     if (key === 'c' || key === 'C') { Present.setMode('clear'); return true; }
+    if (key === 'l' || key === 'L') {
+      const th = Store.settings.theme;
+      if (!th.logoMediaId && !th.logoImage && Present.live.mode !== 'logo') {
+        toast('No logo picked yet — choose one under Theme & settings → Logo slide.', 'warn');
+      } else {
+        Present.setMode('logo');
+      }
+      return true;
+    }
     if (key === 'Home') { Present.go(0); return true; }
     if (key === 'End') { Present.go(Present.live.slides.length - 1); return true; }
     if (/^[1-9]$/.test(key)) {
@@ -1415,6 +1470,44 @@
     $('btnNext').addEventListener('click', () => Present.next());
     $('btnPrev').addEventListener('click', () => Present.prev());
     $('btnBlack').addEventListener('click', () => Present.setMode('black'));
+    $('btnLogo').addEventListener('click', () => {
+      const th = Store.settings.theme;
+      if (!th.logoMediaId && !th.logoImage && Present.live.mode !== 'logo') {
+        toast('No logo picked yet — choose one under Theme & settings → Logo slide.', 'warn');
+        return;
+      }
+      Present.setMode('logo');
+    });
+
+    $('btnCountdown').addEventListener('click', () => {
+      if (Present.live.mode === 'countdown') { Present.stopCountdown(); toast('Countdown stopped.'); return; }
+      const mins = Math.max(1, Math.min(120, parseInt($('countdownMins').value, 10) || 5));
+      $('countdownMins').value = mins;
+      Present.startCountdown(mins);
+      toast('Counting down ' + mins + ' minute' + (mins === 1 ? '' : 's') + ' on the output screen.', 'ok');
+    });
+
+    $('btnAddLogo').addEventListener('click', () => $('hiddenLogoInput').click());
+    $('hiddenLogoInput').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      Media.add(f).then((rec) => {
+        Store.setTheme({ logoMediaId: rec.id, logoImage: '' });
+        renderLogoGrid();
+        themeChanged();
+        toast('Logo set.', 'ok');
+      }).catch(() => toast('Could not store that image.', 'err'));
+    });
+
+    $('logoGrid').addEventListener('click', (e) => {
+      const tile = e.target.closest('[data-logo]');
+      if (!tile) return;
+      const id = tile.dataset.logo || null;
+      Store.setTheme(id ? { logoMediaId: id, logoImage: '' } : { logoMediaId: null, logoImage: '' });
+      renderLogoGrid();
+      themeChanged();
+    });
     $('btnClear').addEventListener('click', () => Present.setMode('clear'));
 
     // quick theme
@@ -1449,6 +1542,9 @@
     bindTheme('stVAlign', 'vAlign');
     bindTheme('stShowLabel', 'showLabel');
     bindTheme('stShowFooter', 'showFooter');
+    bindTheme('stLogoImage', 'logoImage');
+    bindTheme('stLogoScale', 'logoScale', (v) => parseInt(v, 10));
+    bindTheme('stCountdownNote', 'countdownNote');
     bindTheme('stBgFit', 'bgFit');
     bindTheme('stBgBlur', 'bgBlur', (v) => parseInt(v, 10));
     bindTheme('stPanelColor', 'panelColor');
