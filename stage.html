@@ -156,11 +156,4 @@
   });
 
   window.addEventListener('beforeunload', function () {
-    if (window.opener) { try { window.opener.postMessage({ type: 'ws:stageClosed' }, '*'); } catch (e) {} }
-  });
-
-  if (window.opener) { try { window.opener.postMessage({ type: 'ws:stageReady' }, '*'); } catch (e) {} }
-})();
-</script>
-</body>
-</html>
+    if (window.opener) { try {

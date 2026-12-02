@@ -267,10 +267,4 @@
     openOutput, closeOutput,
     openStage, closeStage,
     isOutputOpen: () => !!(outputWin && !outputWin.closed),
-    isStageOpen: () => !!(stageWin && !stageWin.closed),
-    setAuto, armAuto, clearAuto,
-    startCountdown, stopCountdown,
-    load, refresh, go, next, prev, setMode,
-    currentSlide, nextSlide, payload,
-  };
-})(window);
+    isStageOpen: () => !!(stageWin && 

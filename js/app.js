@@ -157,7 +157,8 @@
       if (song.ccliNumber) bits.push('CCLI #' + song.ccliNumber);
       if (song.copyright) bits.push(song.copyright.replace(/^©?\s*/, '© '));
     }
-    $('songMeta').textContent = bits.join('  ·  ');
+    // separate facts, spaced apart, rather than one string joined by dots
+    $('songMeta').innerHTML = bits.map((b) => '<span>' + esc(b) + '</span>').join('');
     $('btnEditSong').disabled = !song;
     $('btnShareSong').disabled = !song;
     $('btnSongLook').disabled = !song;
@@ -215,18 +216,20 @@
 
     slides.forEach((slide, i) => {
       if (slide.sectionId !== lastSection) {
-        html.push('<div class="section-break"><span style="color:' + chipColor(slide.sectionType) + '">' +
-          esc(slide.label) + '</span><i></i></div>');
+        html.push('<div class="section-break">' +
+          '<span class="sec-dot" style="--chip:' + chipColor(slide.sectionType) + '"></span>' +
+          '<span>' + esc(slide.label) + '</span><i></i></div>');
         lastSection = slide.sectionId;
       }
       const cls = ['slide-card'];
       if (isLiveSong && i === Present.live.index) cls.push('live');
       else if (isLiveSong && i === Present.live.index + 1) cls.push('next');
+      // The divider above already names the section, so the card only adds
+      // what the divider cannot: which part of it this is, and its number.
       html.push(
         '<div class="' + cls.join(' ') + '" data-index="' + i + '">' +
           '<div class="slide-card-head">' +
-            '<span class="sec-dot" style="--chip:' + chipColor(slide.sectionType) + '"></span>' +
-            esc(slide.label) + (slide.partOf > 1 ? ' <span class="muted">(' + slide.part + '/' + slide.partOf + ')</span>' : '') +
+            (slide.partOf > 1 ? 'Part ' + slide.part + ' of ' + slide.partOf : '') +
             '<span class="idx">' + (i + 1) + '</span>' +
           '</div>' +
           '<div class="slide-16x9"></div>' +

@@ -104,7 +104,4 @@ self.addEventListener('fetch', (event) => {
             if (hit) return hit;
             if (req.mode === 'navigate') return caches.match('./index.html');
             return Response.error();
-          })
-      )
-  );
-});
+        

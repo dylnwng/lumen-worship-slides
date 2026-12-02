@@ -242,23 +242,4 @@
         global.addEventListener('pagehide', flush);
         global.addEventListener('beforeunload', flush);
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'hidden') flush();
-        });
-        return { available: true, signedIn: true, songs: r.songs };
-      });
-    });
-  }
-
-  /* Called after a successful passcode entry. */
-  function start() {
-    state.signedIn = true;
-    return pull().then((r) => {
-      Store.subscribe(scheduleSave);
-      global.addEventListener('pagehide', flush);
-      global.addEventListener('beforeunload', flush);
-      return r;
-    });
-  }
-
-  global.Sync = { init, start, push, flush, pull, state, forgetDeletion };
-})(window);
+          if (document.visibilityState =

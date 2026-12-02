@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0d1117">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Lato:wght@300;400;700&display=swap">
 <link rel="stylesheet" href="css/slide.css?v=1.6.1">
 <link rel="stylesheet" href="css/app.css?v=1.6.1">
 </head>
@@ -111,28 +111,38 @@
   <!-- ░░ RIGHT: live + next + quick look ░░ -->
   <section class="col col-right">
     <div class="panel">
-      <div class="panel-head"><h2>Live</h2><span class="tiny" id="liveLabel"></span></div>
+      <div class="monitor-label is-live"><span class="what">On screen</span><span class="detail" id="liveLabel"></span></div>
       <div class="preview-box"><div class="slide-16x9" id="livePreview"></div></div>
+
       <div class="transport">
-        <button class="btn" id="btnPrev" title="Previous slide (←)">‹ Prev</button>
-        <button class="btn" id="btnNext" title="Next slide (→ or Space)">Next ›</button>
+        <button class="btn step" id="btnPrev" title="Previous slide (←)">‹ Back</button>
+        <button class="btn step" id="btnNext" title="Next slide (→ or Space)">Next ›</button>
       </div>
       <div class="transport">
         <button class="btn toggle" id="btnBlack" title="Black screen (B)">Black</button>
-        <button class="btn toggle" id="btnClear" title="Clear text, keep background (C)">Clear text</button>
+        <button class="btn toggle" id="btnClear" title="Clear the words, keep the background (C)">Clear</button>
         <button class="btn toggle" id="btnLogo" title="Show the logo slide (L)">Logo</button>
       </div>
+    </div>
+
+    <div class="panel">
+      <div class="monitor-label is-next"><span class="what">Up next</span><span class="detail" id="nextLabel"></span></div>
+      <div class="preview-box"><div class="slide-16x9" id="nextPreview"></div></div>
+    </div>
+
+    <div class="rail-group">
+      <h3>Run it for me</h3>
       <label class="auto-row" id="countdownRow">
         <span>Countdown</span>
         <input type="number" id="countdownMins" min="1" max="120" step="1" value="5">
         <span>min</span>
         <button class="btn small" id="btnCountdown">Start</button>
       </label>
-      <label class="auto-row">
+      <label class="auto-row" style="margin-top:8px">
         <input type="checkbox" id="autoOn">
-        <span>Auto-advance every</span>
+        <span>Move on every</span>
         <input type="number" id="autoSeconds" min="2" max="300" step="1">
-        <span>s</span>
+        <span>seconds</span>
       </label>
 
       <div class="listen-box" id="listenBox">
@@ -143,34 +153,36 @@
         </div>
         <div class="listen-meter"><i id="listenFill"></i></div>
         <label class="check tiny" id="listenAutoWrap">
-          <input type="checkbox" id="listenAuto"> Advance automatically when confident
+          <input type="checkbox" id="listenAuto"> Move on by itself when sure
         </label>
         <div class="tiny listen-heard" id="listenHeard"></div>
       </div>
     </div>
 
-    <div class="panel">
-      <div class="panel-head"><h2>Next</h2><span class="tiny" id="nextLabel"></span></div>
-      <div class="preview-box"><div class="slide-16x9" id="nextPreview"></div></div>
-    </div>
+    <details class="rail-fold">
+      <summary>Look of the slides</summary>
+      <div class="quick-theme">
+        <label class="field">Text size
+          <input type="range" id="qsSize" min="3" max="12" step="0.2">
+        </label>
+        <label class="field">Background
+          <span class="swatches" id="qsSwatches"></span>
+        </label>
+        <label class="check"><input type="checkbox" id="qsUpper"> Capitals</label>
+        <label class="check"><input type="checkbox" id="qsLabel"> Section name on screen</label>
+        <label class="check"><input type="checkbox" id="qsFooter"> Copyright line</label>
+      </div>
+    </details>
 
-    <div class="panel grow quick-theme">
-      <div class="panel-head"><h2>Quick look</h2></div>
-      <label class="field">Text size
-        <input type="range" id="qsSize" min="3" max="12" step="0.2">
-      </label>
-      <label class="field">Background
-        <span class="swatches" id="qsSwatches"></span>
-      </label>
-      <label class="check"><input type="checkbox" id="qsUpper"> All caps</label>
-      <label class="check"><input type="checkbox" id="qsLabel"> Show section label</label>
-      <label class="check"><input type="checkbox" id="qsFooter"> Show CCLI footer</label>
-      <p class="hint kbd-hint">
-        <b>Shortcuts</b><br>
-        → / Space next · ← previous · B black · C clear<br>
-        1–9 jump to slide · F fullscreen output · Esc close dialog
+    <details class="rail-fold">
+      <summary>Keyboard</summary>
+      <p class="tiny kbd-hint">
+        <b>→</b> or <b>Space</b> next slide<br>
+        <b>←</b> back · <b>B</b> black · <b>C</b> clear · <b>L</b> logo<br>
+        <b>1</b>–<b>9</b> jump to a slide · <b>⌘Z</b> undo<br>
+        <b>⇧⌘O</b> output screen
       </p>
-    </div>
+    </details>
   </section>
 </main>
 

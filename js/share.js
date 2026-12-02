@@ -96,11 +96,4 @@
 
   function clearUrl() {
     try {
-      global.history.replaceState(null, '', global.location.pathname + global.location.search);
-    } catch (e) {
-      global.location.hash = '';
-    }
-  }
-
-  global.Share = { encode, decode, linkForSong, linkForSetlist, pendingFromUrl, clearUrl, packSong };
-})(window);
+      global.history.replaceState(null, '', global.location.pathn
