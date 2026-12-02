@@ -29,6 +29,7 @@
   <div class="topbar-actions">
     <button class="btn" id="btnAddSong">+ Add song</button>
     <button class="btn" id="btnImportFile">Import file</button>
+    <button class="btn" id="btnUndo" disabled title="Nothing to undo">↩ Undo</button>
     <button class="btn" id="btnSettings">Theme &amp; settings</button>
     <button class="btn" id="btnHelp">Help</button>
     <button class="btn" id="btnOpenStage" title="A confidence monitor for the worship leader">Stage display</button>
@@ -357,6 +358,7 @@
           </div>
           <div class="btn-row">
             <button class="btn" id="btnReportCsv">Song usage CSV</button>
+            <button class="btn" id="btnTrash">Trash</button>
           </div>
         </div>
       </div>
@@ -406,6 +408,25 @@
   </div>
 </div>
 
+<!-- ░░ Trash ░░ -->
+<div class="modal" id="modalTrash" hidden>
+  <div class="modal-card">
+    <header class="modal-head">
+      <h2>Trash</h2>
+      <button class="icon-btn" data-close>✕</button>
+    </header>
+    <p class="tiny" style="padding:12px 16px 0">
+      Deleted songs wait here for 30 days, then go for good. Restoring a song also
+      puts it back into any service order it was in.
+    </p>
+    <ul class="library trash-list" id="trashList"></ul>
+    <div class="modal-foot">
+      <button class="btn danger" id="btnEmptyTrash">Empty the trash</button>
+      <div><button class="btn primary" data-close>Done</button></div>
+    </div>
+  </div>
+</div>
+
 <div class="drop-overlay" id="dropOverlay" hidden><div>Drop song files to import</div></div>
 <div class="toast-wrap" id="toastWrap"></div>
 <input type="file" id="hiddenFileInput" multiple accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,.usr,.xml,.json,.text" hidden>
@@ -422,6 +443,7 @@
 <script src="js/share.js?v=1.5.7"></script>
 <script src="js/sync.js?v=1.5.7"></script>
 <script src="js/listen.js?v=1.5.7"></script>
+<script src="js/undo.js?v=1.5.7"></script>
 <script src="js/app.js?v=1.5.7"></script>
 <script>
   // Offline support.
@@ -436,33 +458,4 @@
     var host = location.hostname;
     var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '';
 
-    if (isLocal) {
-      navigator.serviceWorker.getRegistrations().then(function (regs) {
-        var had = regs.length > 0;
-        Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
-          if (had && window.caches) {
-            caches.keys().then(function (keys) {
-              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-            }).then(function () { location.reload(); });
-          }
-        });
-      }).catch(function () {});
-      return;
-    }
-
-    if (location.protocol.indexOf('http') !== 0) return;
-
-    var reloading = false;
-    navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (reloading) return;
-      reloading = true;
-      location.reload();
-    });
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').then(function (reg) { reg.update(); })
-        .catch(function (e) { console.warn('Offline cache unavailable:', e); });
-    });
-  })();
-</script>
-</body>
-</html>
+    if (is

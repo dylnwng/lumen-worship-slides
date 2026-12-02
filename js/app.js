@@ -11,10 +11,18 @@
 
   /* ---------- toasts ---------- */
 
-  function toast(message, kind) {
+  function toast(message, kind, action) {
     const el = document.createElement('div');
     el.className = 'toast ' + (kind || '');
     el.textContent = message;
+    if (action && action.label) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => { el.remove(); action.run(); });
+      el.appendChild(btn);
+    }
     $('toastWrap').appendChild(el);
     setTimeout(() => {
       el.style.transition = 'opacity .25s';
@@ -30,6 +38,7 @@
     const focusable = $(id).querySelector('input, textarea, select, button');
     if (focusable) setTimeout(() => focusable.focus(), 30);
     if (id === 'modalSettings') { renderLooks(); renderSceneGrid(); renderMediaGrid(); renderSettingsPreview(); }
+    if (id === 'modalTrash') renderTrash();
   }
   function closeModal(id) { $(id).hidden = true; }
   function anyModalOpen() { return !!document.querySelector('.modal:not([hidden])'); }
@@ -329,6 +338,12 @@
     renderSettingsPreview();
     syncQuickTheme();
     renderListen();
+    const btn = $('btnUndo');
+    if (btn) {
+      btn.disabled = !Undo.canUndo();
+      const next = Undo.peek();
+      btn.title = next ? 'Undo ' + next.label + '  (⌘Z)' : 'Nothing to undo';
+    }
   }
 
   /* ---------- selection / going live ---------- */
@@ -454,6 +469,58 @@
       Store.addToSetlist(song.id, null);
       renderAll();
     }
+  }
+
+  /* ---------- undo ---------- */
+
+  function doUndo() {
+    if (!Undo.canUndo()) { toast('Nothing to undo.'); return; }
+    const entry = Undo.peek();
+    const label = entry ? entry.label : 'that';
+    const result = Undo.undo();
+    renderAll();
+    if (result && result.failed) toast('Could not undo ' + label + '.', 'err');
+    else toast('Undid ' + label + '.', 'ok');
+  }
+
+  /* ---------- trash ---------- */
+
+  function renderTrash() {
+    const list = $('trashList');
+    if (!list) return;
+    const items = Store.trashList();
+
+    if (!items.length) {
+      list.innerHTML = '<li class="tiny" style="padding:14px;cursor:default">' +
+        'Nothing in the trash. Deleted songs wait here for 30 days.</li>';
+      $('btnEmptyTrash').disabled = true;
+      return;
+    }
+    $('btnEmptyTrash').disabled = false;
+
+    const days = (ms) => {
+      const d = Math.floor((Date.now() - ms) / 86400000);
+      if (d <= 0) return 'today';
+      return d === 1 ? 'yesterday' : d + ' days ago';
+    };
+
+    list.innerHTML = items.map((entry) => {
+      const song = entry.song || {};
+      const left = Math.max(0, 30 - Math.floor((Date.now() - (entry.deletedAt || 0)) / 86400000));
+      return '<li data-trash="' + song.id + '">' +
+        '<div class="item-main">' +
+          '<div class="item-title">' + esc(song.title || 'Untitled') + '</div>' +
+          '<div class="item-sub">deleted ' + days(entry.deletedAt || Date.now()) +
+            ' · ' + left + ' day' + (left === 1 ? '' : 's') + ' left' +
+            ((entry.placements || []).length ? ' · was in ' + entry.placements.length + ' service' + (entry.placements.length === 1 ? '' : 's') : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="item-tools" style="display:flex">' +
+          '<button class="btn small" data-act="restore">Restore</button>' +
+          '<button class="btn small danger" data-act="purge">Delete forever</button>' +
+        '</div>' +
+      '</li>';
+    }).join('');
   }
 
   /* ---------- per-song look ---------- */
@@ -599,6 +666,7 @@
   function saveEditor() {
     const song = selectedSong();
     if (!song) return;
+    Undo.recordSongChange('editing “' + song.title + '”', song);
     Store.updateSong(song.id, {
       title: $('edTitle').value.trim() || 'Untitled Song',
       authors: $('edAuthors').value.trim(),
@@ -912,6 +980,12 @@
   }
 
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+      if (typingInField()) return;              // let the text box have its own undo
+      e.preventDefault();
+      doUndo();
+      return;
+    }
     if (e.key === 'Escape') {
       if (anyModalOpen()) { closeAllModals(); e.preventDefault(); }
       return;
@@ -1045,7 +1119,22 @@
       const act = e.target.closest('[data-act]');
       if (act) {
         const a = act.dataset.act;
-        if (a === 'rm') Store.removeFromSetlist(li.dataset.item);
+        if (a === 'rm') {
+          const sl = Store.activeSetlist();
+          const item = sl && sl.items.filter((it) => it.id === li.dataset.item)[0];
+          const index = sl ? sl.items.indexOf(item) : -1;
+          const song = item && Store.song(item.songId);
+          if (sl && item) {
+            Undo.record('removing “' + ((song && song.title) || 'that song') + '” from the service', () => {
+              const live = Store.state.setlists[sl.id];
+              if (!live) return;
+              live.items.splice(Math.min(index, live.items.length), 0, item);
+              Store.emit();
+              renderAll();
+            });
+          }
+          Store.removeFromSetlist(li.dataset.item);
+        }
         if (a === 'up') Store.moveSetlistItem(li.dataset.item, -1);
         if (a === 'down') Store.moveSetlistItem(li.dataset.item, 1);
         renderAll();
@@ -1082,14 +1171,25 @@
     $('btnDeleteSong').addEventListener('click', () => {
       const song = selectedSong();
       if (!song) return;
-      if (!confirm('Delete “' + song.title + '” from the library? This cannot be undone.')) return;
-      const wasLive = Present.live.songId === song.id;
-      Store.deleteSong(song.id);
-      selectedSongId = null;
+      const title = song.title;
+      const id = song.id;
+      const wasLive = Present.live.songId === id;
+      const wasSelected = selectedSongId === id;
+
+      Store.deleteSong(id);
       if (wasLive) Present.load(null);
+      if (wasSelected) selectedSongId = Store.songs().length ? Store.songs()[0].id : null;
       closeModal('modalEdit');
       renderAll();
-      toast('Song deleted.');
+
+      const putBack = () => {
+        Store.restoreSong(id);
+        selectedSongId = id;
+        renderAll();
+        toast('“' + title + '” is back.', 'ok');
+      };
+      Undo.record('deleting “' + title + '”', putBack);
+      toast('“' + title + '” moved to the trash.', '', { label: 'Undo', run: putBack });
     });
 
     $('linesPerSlide').addEventListener('change', (e) => {
@@ -1105,6 +1205,7 @@
       const chip = e.target.closest('[data-add]');
       const song = selectedSong();
       if (!chip || !song) return;
+      Undo.recordSongChange('the arrangement change', song);
       Store.updateSong(song.id, { arrangement: song.arrangement.concat([chip.dataset.add]) });
       Present.refresh(Store.song(song.id));
       renderAll();
@@ -1115,6 +1216,7 @@
       const song = selectedSong();
       if (!chip || !song) return;
       const pos = parseInt(chip.dataset.pos, 10);
+      Undo.recordSongChange('removing that section', song);
       const arr = song.arrangement.slice();
       arr.splice(pos, 1);
       Store.updateSong(song.id, { arrangement: arr });
@@ -1144,6 +1246,7 @@
       if (!song || dragFrom == null) return;
       const to = chip ? parseInt(chip.dataset.pos, 10) : song.arrangement.length - 1;
       if (to === dragFrom) return;
+      Undo.recordSongChange('reordering the arrangement', song);
       const arr = song.arrangement.slice();
       const [moved] = arr.splice(dragFrom, 1);
       arr.splice(to, 0, moved);
@@ -1210,172 +1313,4 @@
       Store.setTheme(Object.assign({ bgImage: '' }, THEME_PRESETS[parseInt(sw.dataset.preset, 10)]));
       themeChanged();
       syncSettingsForm();
-    });
-
-    // settings dialog
-    bindTheme('stFont', 'fontFamily');
-    bindTheme('stWeight', 'fontWeight', (v) => parseInt(v, 10));
-    bindTheme('stSize', 'maxFontSize', parseFloat);
-    bindTheme('stLineHeight', 'lineHeight', parseFloat);
-    bindTheme('stLetter', 'letterSpacing', parseFloat);
-    bindTheme('stTextColor', 'textColor');
-    bindTheme('stUpper', 'uppercase');
-    bindTheme('stBgColor', 'bgColor');
-    bindTheme('stBgColor2', 'bgColor2');
-    bindTheme('stBgImage', 'bgImage');
-    bindTheme('stBgDim', 'bgDim', (v) => parseInt(v, 10));
-    bindTheme('stShadow', 'shadow', (v) => parseInt(v, 10));
-    bindTheme('stOutline', 'outline', (v) => parseInt(v, 10));
-    bindTheme('stPadding', 'padding', parseFloat);
-    bindTheme('stAlign', 'align');
-    bindTheme('stVAlign', 'vAlign');
-    bindTheme('stShowLabel', 'showLabel');
-    bindTheme('stShowFooter', 'showFooter');
-    bindTheme('stBgFit', 'bgFit');
-    bindTheme('stBgBlur', 'bgBlur', (v) => parseInt(v, 10));
-    bindTheme('stPanelColor', 'panelColor');
-    bindTheme('stPanelOpacity', 'panelOpacity', (v) => parseInt(v, 10));
-    bindTheme('stPanelBlur', 'panelBlur', (v) => parseInt(v, 10));
-    bindTheme('stPanelPadX', 'panelPadX', parseFloat);
-    bindTheme('stPanelPadY', 'panelPadY', parseFloat);
-    bindTheme('stPanelRadius', 'panelRadius', parseFloat);
-    bindTheme('stPanelWidth', 'panelWidth');
-    $('stPanelOn').addEventListener('change', (e) => {
-      Store.setTheme({ panelOn: e.target.checked });
-      toggleBgFields();
-      themeChanged();
-    });
-
-    $('stBgType').addEventListener('change', (e) => {
-      Store.setTheme({ bgType: e.target.value });
-      toggleBgFields();
-      themeChanged();
-    });
-
-    // looks
-    $('looksRow').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-look]');
-      if (btn) applyLook(parseInt(btn.dataset.look, 10));
-    });
-
-    // built-in scenes
-    $('sceneGrid').addEventListener('click', (e) => {
-      const tile = e.target.closest('[data-scene]');
-      if (!tile) return;
-      Store.setTheme({ bgType: 'image', bgMediaId: null, bgImage: Scenes.dataUri(tile.dataset.scene) });
-      syncSettingsForm();
-      renderSceneGrid();
-      renderMediaGrid();
-      themeChanged();
-    });
-
-    // background media library
-    $('btnAddMedia').addEventListener('click', () => $('hiddenMediaInput').click());
-    $('hiddenMediaInput').addEventListener('change', (e) => { addMediaFiles(e.target.files); e.target.value = ''; });
-    $('mediaGrid').addEventListener('click', (e) => {
-      const del = e.target.closest('[data-del]');
-      if (del) {
-        e.stopPropagation();
-        const id = del.dataset.del;
-        if (!confirm('Remove this background from your library?')) return;
-        Media.remove(id).then(() => {
-          if (Store.settings.theme.bgMediaId === id) Store.setTheme({ bgMediaId: null });
-          renderMediaGrid();
-          themeChanged();
-          toast('Background removed.');
-        });
-        return;
-      }
-      const tile = e.target.closest('[data-media]');
-      if (!tile) return;
-      const id = tile.dataset.media || null;
-      Store.setTheme(id ? { bgMediaId: id, bgType: 'image' } : { bgMediaId: null });
-      renderMediaGrid();
-      themeChanged();
-    });
-    $('stDefaultLines').addEventListener('change', (e) => {
-      Store.setSettings({ defaultSlideLines: parseInt(e.target.value, 10) });
-      const song = selectedSong();
-      if (song) Present.refresh(Store.song(song.id));
-      renderAll();
-    });
-    $('stLicense').addEventListener('input', (e) => {
-      Store.setSettings({ ccliLicense: e.target.value.replace(/[^0-9]/g, '') });
-      themeChanged();
-    });
-    $('btnResetTheme').addEventListener('click', () => {
-      Store.setTheme(Object.assign({}, Store.DEFAULT_THEME));
-      syncSettingsForm();
-      themeChanged();
-      syncQuickTheme();
-      toast('Theme reset.');
-    });
-    $('btnExport').addEventListener('click', () => {
-      downloadFile('lumen-library-' + new Date().toISOString().slice(0, 10) + '.json', Store.exportJson(), 'application/json');
-      toast('Backup downloaded.', 'ok');
-    });
-    $('btnImportLib').addEventListener('click', () => $('hiddenLibInput').click());
-    $('btnReportCsv').addEventListener('click', () => {
-      downloadFile('song-usage-' + new Date().toISOString().slice(0, 10) + '.csv', usageCsv(), 'text/csv;charset=utf-8');
-      toast('CSV downloaded — useful for CCLI reporting.', 'ok');
-    });
-  }
-
-  /* ---------- boot ---------- */
-
-  function boot() {
-    Store.load();
-    wire();
-    Present.subscribe(() => { renderPreviews(); renderGrid(); renderSetlist(); renderListen(); });
-    Listen.subscribe(renderListen);
-    Store.subscribe(() => { /* persistence handled in store; UI redraws explicitly */ });
-
-    const songs = Store.songs();
-    if (songs.length) {
-      const sl = Store.activeSetlist();
-      const first = (sl && sl.items.length && Store.song(sl.items[0].songId)) || songs[0];
-      selectedSongId = first.id;
-    }
-    renderAll();
-    syncSettingsForm();
-
-    // a background blob finished loading from IndexedDB — draw it
-    window.addEventListener('media:ready', () => {
-      renderGrid();
-      renderPreviews();
-      renderSettingsPreview();
-      Present.push();
-    });
-
-    let resizeTimer = null;
-    window.addEventListener('resize', () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { renderGrid(); renderPreviews(); renderSettingsPreview(); }, 120);
-    });
-
-    // Connect to the backend, if one is serving us.
-    if (typeof Sync !== 'undefined') {
-      Sync.init().then((r) => {
-        if (!r.available) {
-          // statically hosted: browser storage only, media stays in IndexedDB
-          return;
-        }
-        if (r.needsPasscode) { askPasscode(); return; }
-        Media.useServer(true);
-        const first = Store.songs()[0];
-        if (!selectedSongId && first) selectedSongId = first.id;
-        renderAll();
-        if (r.songs) toast('Library loaded (' + r.songs + ' songs) from the shared database.', 'ok');
-      }).catch((e) => console.warn('sync init failed', e));
-    }
-
-    consumeShareLink();
-
-    if (!songs.length && !Share.pendingFromUrl()) setTimeout(() => openModal('modalHelp'), 400);
-  }
-
-  global.WS_UI = { toast, handleKey, advanceToNextSongInSet, renderAll };
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
-})(window);
+  

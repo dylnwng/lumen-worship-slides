@@ -286,33 +286,4 @@
     if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
     if (recognition) {
       try { recognition.onend = null; recognition.stop(); } catch (e) {}
-      recognition = null;
-    }
-    emit();
-  }
-
-  function toggle() { return state.on ? (stop(), false) : start(); }
-  function setAutoAdvance(on) { state.autoAdvance = !!on; emit(); }
-
-  state.supported = isSupported();
-
-  /* Replace the recogniser without touching the matching.
-     `engine` is { start(push), stop() }: call push(text) with whatever you
-     have heard and the alignment above does the rest. This is the seam for a
-     local Whisper model, which would drop the Chrome and network
-     requirements. */
-  function swapEngine(engine) {
-    stop();
-    if (!engine) { custom = null; state.engine = 'webspeech'; emit(); return; }
-    custom = engine;
-    state.engine = engine.name || 'custom';
-    state.supported = true;
-    emit();
-  }
-
-  global.Listen = {
-    state, subscribe, toggle, start, stop, setAutoAdvance, pushTranscript, swapEngine,
-    // exposed for testing and for a future local-model engine
-    matchSlides, similarity, normalise, isSupported,
-  };
-})(window);
+   

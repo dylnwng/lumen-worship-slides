@@ -251,6 +251,68 @@ def delete_song(song_id):
     db().commit()
 
 
+TRASH_DAYS = 30
+
+
+def list_trash():
+    """Soft-deleted songs and setlists, newest first."""
+    songs = db().execute(
+        "SELECT * FROM songs WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC"
+    ).fetchall()
+    sets = db().execute(
+        "SELECT * FROM setlists WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC"
+    ).fetchall()
+    out = []
+    for r in songs:
+        item = row_to_song(r)
+        item["kind"] = "song"
+        item["deletedAt"] = r["deleted_at"]
+        out.append(item)
+    for r in sets:
+        item = row_to_setlist(r)
+        item["kind"] = "setlist"
+        item["deletedAt"] = r["deleted_at"]
+        out.append(item)
+    out.sort(key=lambda i: i.get("deletedAt") or 0, reverse=True)
+    return out
+
+
+def restore_item(item_id):
+    now = int(time.time() * 1000)
+    cur = db().execute(
+        "UPDATE songs SET deleted_at=NULL, updated_at=? WHERE id=? AND deleted_at IS NOT NULL",
+        (now, item_id),
+    )
+    if cur.rowcount == 0:
+        cur = db().execute(
+            "UPDATE setlists SET deleted_at=NULL, updated_at=? WHERE id=? AND deleted_at IS NOT NULL",
+            (now, item_id),
+        )
+    db().commit()
+    return cur.rowcount > 0
+
+
+def purge_item(item_id):
+    db().execute("DELETE FROM songs WHERE id=? AND deleted_at IS NOT NULL", (item_id,))
+    db().execute("DELETE FROM setlists WHERE id=? AND deleted_at IS NOT NULL", (item_id,))
+    db().commit()
+
+
+def purge_expired():
+    """Drop anything that has sat in the trash past its welcome.
+
+    Deliberately only runs at startup: a church opens Lumen far more often
+    than it needs a background job, and nothing should vanish mid-service.
+    """
+    cutoff = int(time.time() * 1000) - TRASH_DAYS * 86400 * 1000
+    songs = db().execute("DELETE FROM songs WHERE deleted_at IS NOT NULL AND deleted_at < ?",
+                         (cutoff,)).rowcount
+    sets = db().execute("DELETE FROM setlists WHERE deleted_at IS NOT NULL AND deleted_at < ?",
+                        (cutoff,)).rowcount
+    db().commit()
+    return songs + sets
+
+
 def list_setlists():
     rows = db().execute(
         "SELECT * FROM setlists WHERE deleted_at IS NULL ORDER BY created_at"
@@ -521,6 +583,15 @@ class Handler(SimpleHTTPRequestHandler):
             db().execute("DELETE FROM media WHERE id=?", (m.group(1),))
             db().commit()
             return self._json(200, {"ok": True})
+        # emptying the trash for good
+        m = re.match(r"^/api/trash/([\w\-]+)$", path)
+        if m:
+            purge_item(m.group(1))
+            return self._json(200, {"ok": True})
+        if path == "/api/trash":
+            for item in list_trash():
+                purge_item(item["id"])
+            return self._json(200, {"ok": True})
         return self._json(404, {"error": "not found"})
 
     def api_get(self, path):
@@ -561,6 +632,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"settings": get_settings()})
         if path == "/api/media":
             return self._json(200, {"media": list_media()})
+        if path == "/api/trash":
+            return self._json(200, {"trash": list_trash(), "days": TRASH_DAYS})
         return self._json(404, {"error": "not found"})
 
     def api_post(self, path):
@@ -641,6 +714,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/media":
             return self.upload_media()
 
+        m = re.match(r"^/api/trash/([\w\-]+)/restore$", path)
+        if m:
+            ok = restore_item(m.group(1))
+            return self._json(200 if ok else 404, {"ok": ok})
+
         # whole-library replace, used by Import backup
         if path == "/api/library":
             body = self._read_json()
@@ -681,88 +759,4 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 return int(self.headers.get(header) or 0)
             except ValueError:
-                return 0
-
-        mid = new_id("m")
-        db().execute(
-            """INSERT INTO media (id,name,kind,mime,bytes,thumb,width,height,size,created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (mid, name, "video" if mime.startswith("video/") else "image", mime,
-             sqlite3.Binary(raw), (self.headers.get("X-Media-Thumb") or "")[:400000],
-             num("X-Media-Width"), num("X-Media-Height"), len(raw), int(time.time() * 1000)),
-        )
-        db().commit()
-        return self._json(200, {"ok": True, "id": mid, "size": len(raw),
-                                "url": "api/media/%s/file" % mid})
-
-
-# -------------------------------------------------------------------- main
-
-def pick_port(preferred=8731):
-    import socket
-    for port in range(preferred, preferred + 40):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                sock.bind(("127.0.0.1", port))
-                return port
-            except OSError:
-                continue
-    raise SystemExit("No free port found.")
-
-
-def main():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    init_db()
-
-    port = pick_port()
-    url = "http://localhost:%d/" % port
-
-    counts = db().execute(
-        "SELECT (SELECT COUNT(*) FROM songs WHERE deleted_at IS NULL) AS songs,"
-        " (SELECT COUNT(*) FROM media) AS media"
-    ).fetchone()
-
-    print("")
-    print("  Lumen — worship slides")
-    print("  %s" % url)
-    print("  Library: %s" % DB_PATH)
-    print("  %d songs, %d backgrounds%s"
-          % (counts["songs"], counts["media"], "  (passcode set)" if passcode_set() else ""))
-    print("")
-    print("  Leave this window open while you use the app.")
-    print("  Press Ctrl-C when you're finished.")
-    print("")
-
-    try:
-        with open(PORT_FILE, "w", encoding="utf-8") as fh:
-            fh.write(str(port))
-        import atexit
-
-        def release_port_file(mine=str(port)):
-            try:
-                with open(PORT_FILE, "r", encoding="utf-8") as fh:
-                    if fh.read().strip() == mine:
-                        os.unlink(PORT_FILE)
-            except OSError:
-                pass
-
-        atexit.register(release_port_file)
-    except OSError:
-        pass
-
-    if "--no-browser" not in sys.argv:
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-
-    mimetypes.add_type("text/javascript", ".js")
-    server = Server(("127.0.0.1", port), Handler)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\n  Stopped.\n")
-    finally:
-        server.server_close()
-
-
-if __name__ == "__main__":
-    main()
+    

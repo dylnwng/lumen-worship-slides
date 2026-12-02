@@ -10,7 +10,7 @@
    from disk skips this entirely (and that's fine — local files can't go
    offline). Use start.command to get the real thing. */
 
-const VERSION = 'lumen-v1.7.0';
+const VERSION = 'lumen-v1.8.0';
 const SHELL = [
   './',
   './index.html',
@@ -28,6 +28,7 @@ const SHELL = [
   './js/sync.js',
   './js/listen.js',
   './stage.html',
+  './js/undo.js',
   './js/app.js',
   './manifest.webmanifest',
   './icon.svg',
@@ -99,8 +100,4 @@ self.addEventListener('fetch', (event) => {
           .then((hit) => {
             if (hit) return hit;
             if (req.mode === 'navigate') return caches.match('./index.html');
-            return Response.error();
-          })
-      )
-  );
-});
+            return Response.erro

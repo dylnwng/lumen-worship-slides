@@ -68,8 +68,31 @@
     return Api.fetchLibrary().then((payload) => {
       const changed = adopt(payload);
       lastPushed = snapshot();
-      return { songs: (payload.songs || []).length, changed: changed };
+      // the trash is shared too, so a song deleted on one machine can be
+      // restored from another
+      return fetchTrash().then(() => ({ songs: (payload.songs || []).length, changed: changed }));
     });
+  }
+
+  function fetchTrash() {
+    return fetch('api/trash', { cache: 'no-store', credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!d || !Array.isArray(d.trash)) return;
+        const store = Store.state;
+        d.trash.forEach((item) => {
+          if (item.kind !== 'song') return;
+          if (store.songs[item.id]) return;             // live copy wins
+          if (store.trash[item.id]) return;             // keep local placements
+          store.trash[item.id] = {
+            song: item,
+            placements: [],
+            deletedAt: item.deletedAt || Date.now(),
+          };
+        });
+        Store.emit();
+      })
+      .catch(() => {});
   }
 
   /* ---------- pushing ---------- */
@@ -94,8 +117,11 @@
     const s = Store.state;
     const payload = JSON.parse(now);
 
+    const trashedIds = Object.keys(Store.state.trash || {});
+
     return Promise.all([
       Api.saveSongs(payload.songs),
+      Promise.all(trashedIds.map((id) => Api.removeSong(id).catch(() => null))),
       Promise.all(payload.setlists.map((sl) => Api.saveSetlist(sl))),
       Api.saveSettings(payload.settings),
     ]).then(() => {
@@ -196,34 +222,4 @@
     watchVersion();
     if (!canSync()) return Promise.resolve({ available: false });
 
-    return Api.probe().then((info) => {
-      state.available = info.available;
-      state.signedIn = info.signedIn;
-      if (!info.available) return { available: false };
-      if (!info.signedIn) return { available: true, needsPasscode: true };
-
-      return pull().then((r) => {
-        Store.subscribe(scheduleSave);
-        global.addEventListener('pagehide', flush);
-        global.addEventListener('beforeunload', flush);
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'hidden') flush();
-        });
-        return { available: true, signedIn: true, songs: r.songs };
-      });
-    });
-  }
-
-  /* Called after a successful passcode entry. */
-  function start() {
-    state.signedIn = true;
-    return pull().then((r) => {
-      Store.subscribe(scheduleSave);
-      global.addEventListener('pagehide', flush);
-      global.addEventListener('beforeunload', flush);
-      return r;
-    });
-  }
-
-  global.Sync = { init, start, push, flush, pull, state };
-})(window);
+    return Api.probe().then((

@@ -69,6 +69,7 @@ all behave best there.
 | `1`–`9` | Jump to slide number |
 | `Home` / `End` | First / last slide |
 | `F` | Fullscreen — press this **on the output window** |
+| `⌘Z` / `Ctrl+Z` | Undo the last change |
 
 Keys work from the output and stage windows too, so you can keep focus wherever
 you like.
@@ -290,6 +291,24 @@ ProPresenter. Sharing links with your own team is fine; publishing a library of
 lyrics publicly is not covered by a display licence.
 
 ---
+
+## Undo and the trash
+
+Nothing destructive is final straight away.
+
+- **Undo** (`⌘Z`, or the button in the top bar) reverses the last 40 actions —
+  deleting a song, saving a lyric edit, changing or reordering an
+  arrangement, removing a song from the service. The button's tooltip names
+  what it will undo, so you are never guessing. There is no redo: on a Sunday
+  morning what you want is to put back the thing you just lost, once.
+- **Deleting a song moves it to the trash**, and the toast offers *Undo* there
+  and then. It waits 30 days before it is really gone.
+- **Restoring puts a song back where it was**, including its place in any
+  service order it belonged to.
+- *Theme & settings → Trash* lists what is waiting, how long each has left,
+  and offers Restore or Delete forever. The trash is shared through the
+  backend, so a song deleted on one machine can be rescued from another.
+- The 30-day sweep runs when the server starts, never mid-service.
 
 ## The backend
 

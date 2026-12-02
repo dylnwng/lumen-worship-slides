@@ -46,6 +46,7 @@
     version: 1,
     songs: {},
     setlists: {},
+    trash: {},                 // deleted songs, held before they are really gone
     activeSetlistId: null,
     settings: {
       theme: Object.assign({}, DEFAULT_THEME),
@@ -79,6 +80,7 @@
     const s = Object.assign({}, DEFAULT_STORE, parsed || {});
     s.songs = s.songs || {};
     s.setlists = s.setlists || {};
+    s.trash = s.trash || {};
     s.settings = Object.assign({}, DEFAULT_STORE.settings, s.settings || {});
     s.settings.theme = Object.assign({}, DEFAULT_THEME, s.settings.theme || {});
     return s;
@@ -149,11 +151,55 @@
     return song;
   }
 
+  /* Deleting puts a song in the trash and remembers where it was in each
+     service order, so restoring brings back more than the lyrics. */
   function deleteSong(id) {
-    delete state.songs[id];
+    const song = state.songs[id];
+    if (!song) return null;
+
+    const placements = [];
     Object.values(state.setlists).forEach((sl) => {
+      sl.items.forEach((it, index) => {
+        if (it.songId === id) placements.push({ setlistId: sl.id, index: index, item: it });
+      });
       sl.items = sl.items.filter((it) => it.songId !== id);
     });
+
+    state.trash[id] = { song: song, placements: placements, deletedAt: Date.now() };
+    delete state.songs[id];
+    emit();
+    return state.trash[id];
+  }
+
+  /* Put a trashed song back, into the same spots in the same services. */
+  function restoreSong(id) {
+    const entry = state.trash[id];
+    if (!entry) return null;
+    state.songs[id] = entry.song;
+    (entry.placements || []).forEach((p) => {
+      const sl = state.setlists[p.setlistId];
+      if (!sl) return;
+      if (sl.items.some((it) => it.songId === id)) return;
+      sl.items.splice(Math.min(p.index, sl.items.length), 0, p.item);
+    });
+    delete state.trash[id];
+    emit();
+    return entry.song;
+  }
+
+  function trashList() {
+    return Object.values(load().trash || {})
+      .slice()
+      .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+  }
+
+  function purgeFromTrash(id) {
+    delete state.trash[id];
+    emit();
+  }
+
+  function emptyTrash() {
+    state.trash = {};
     emit();
   }
 
@@ -281,50 +327,4 @@
             sectionId: sec.id,
             sectionType: sec.type,
             label: SongParse.sectionName(sec),
-            code: SongParse.sectionCode(sec),
-            partOf: chunks.length,
-            part: idx + 1,
-            lines,
-          });
-        });
-      });
-    return slides;
-  }
-
-  /* ---------- import / export ---------- */
-
-  function exportJson() {
-    return JSON.stringify({ exportedAt: new Date().toISOString(), data: state }, null, 2);
-  }
-
-  function importJson(text, mode) {
-    const parsed = JSON.parse(text);
-    const incoming = migrate(parsed && parsed.data ? parsed.data : parsed);
-    if (mode === 'replace') {
-      state = incoming;
-    } else {
-      Object.values(incoming.songs || {}).forEach((song) => {
-        const dupe = Object.values(state.songs).find((s) =>
-          s.title.toLowerCase() === String(song.title || '').toLowerCase());
-        if (!dupe) state.songs[song.id] = song;
-      });
-      Object.values(incoming.setlists || {}).forEach((sl) => {
-        if (!state.setlists[sl.id]) state.setlists[sl.id] = sl;
-      });
-    }
-    emit();
-    return state;
-  }
-
-  global.Store = {
-    load, subscribe, emit,
-    get state() { return load(); },
-    get settings() { return load().settings; },
-    songs: () => Object.values(load().songs),
-    song: (id) => load().songs[id],
-    addSong, updateSong, deleteSong, applyLyricEdit,
-    activeSetlist, addSetlist, addToSetlist, removeFromSetlist, moveSetlistItem,
-    setTheme, setSettings, themeFor, DEFAULT_THEME,
-    buildSlides, exportJson, importJson,
-  };
-})(window);
+            code: SongParse.sectionCode(sec
