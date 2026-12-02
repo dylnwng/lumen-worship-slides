@@ -34,6 +34,7 @@
 
   let recognition = null;
   let restartTimer = null;
+  let custom = null;        // an engine installed through swapEngine()
   const listeners = [];
 
   function subscribe(fn) { listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; }
@@ -205,11 +206,24 @@
   /* ---------- Web Speech engine ---------- */
 
   function isSupported() {
+    if (custom) return true;
     return !!(global.SpeechRecognition || global.webkitSpeechRecognition);
   }
 
   function start() {
     state.error = '';
+    if (custom) {
+      try {
+        custom.start(pushTranscript);
+        state.on = true;
+        emit();
+        return true;
+      } catch (e) {
+        state.error = 'Could not start ' + state.engine + '.';
+        emit();
+        return false;
+      }
+    }
     if (!isSupported()) {
       state.error = 'This browser has no built-in speech recognition. Chrome or Edge do.';
       emit();
@@ -265,6 +279,7 @@
   }
 
   function stop() {
+    if (custom && state.on) { try { custom.stop(); } catch (e) { /* ignore */ } }
     state.on = false;
     state.confidence = 0;
     state.matchIndex = -1;
@@ -281,8 +296,22 @@
 
   state.supported = isSupported();
 
+  /* Replace the recogniser without touching the matching.
+     `engine` is { start(push), stop() }: call push(text) with whatever you
+     have heard and the alignment above does the rest. This is the seam for a
+     local Whisper model, which would drop the Chrome and network
+     requirements. */
+  function swapEngine(engine) {
+    stop();
+    if (!engine) { custom = null; state.engine = 'webspeech'; emit(); return; }
+    custom = engine;
+    state.engine = engine.name || 'custom';
+    state.supported = true;
+    emit();
+  }
+
   global.Listen = {
-    state, subscribe, toggle, start, stop, setAutoAdvance, pushTranscript,
+    state, subscribe, toggle, start, stop, setAutoAdvance, pushTranscript, swapEngine,
     // exposed for testing and for a future local-model engine
     matchSlides, similarity, normalise, isSupported,
   };

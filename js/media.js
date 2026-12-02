@@ -1,9 +1,18 @@
-/* media.js — background images and video loops, stored in IndexedDB.
-   localStorage tops out around 5 MB, which a single photo blows past, so
-   media lives here as Blobs and the theme only keeps an id.
+/* media.js — background photos and looping videos.
 
-   Both windows (operator and output) open their own connection and resolve
-   their own object URLs, so nothing depends on the other window staying alive. */
+   Two homes, chosen at startup:
+
+     server  Lumen is served by server.py, so media goes in the database and
+             every device and both output windows fetch it by URL. This is
+             what makes a background you added on the office laptop appear on
+             the one running the service.
+
+     browser No backend (a statically hosted copy). Media is kept in this
+             browser's IndexedDB. It works, but it stays on this machine —
+             localStorage could never hold it, which is why IndexedDB is here.
+
+   Callers do not need to know which: add, list, remove and ensure behave the
+   same either way. */
 (function (global) {
   'use strict';
 
@@ -11,11 +20,15 @@
   const DB_VERSION = 1;
   const STORE = 'media';
 
+  let mode = 'browser';            // becomes 'server' when a backend answers
   let dbPromise = null;
   let unavailable = false;
 
-  const cache = {};        // id -> { url, type, name }
-  const pending = {};      // id -> true while loading
+  const cache = {};                // id -> { url, type, name }
+  const pending = {};
+  let serverIndex = null;          // id -> record, once listed
+
+  /* ---------- IndexedDB (browser mode) ---------- */
 
   function openDb() {
     if (unavailable) return Promise.reject(new Error('IndexedDB unavailable'));
@@ -25,15 +38,11 @@
       try {
         req = global.indexedDB.open(DB_NAME, DB_VERSION);
       } catch (e) {
-        unavailable = true;
-        reject(e);
-        return;
+        unavailable = true; reject(e); return;
       }
       req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          db.createObjectStore(STORE, { keyPath: 'id' });
-        }
+        const d = req.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => { unavailable = true; reject(req.error); };
@@ -42,11 +51,12 @@
     return dbPromise;
   }
 
-  function tx(mode) {
-    return openDb().then((db) => db.transaction(STORE, mode).objectStore(STORE));
+  function tx(m) {
+    return openDb().then((d) => d.transaction(STORE, m).objectStore(STORE));
   }
 
   function isAvailable() {
+    if (mode === 'server') return true;
     if (unavailable) return false;
     try { return !!global.indexedDB; } catch (e) { return false; }
   }
@@ -68,13 +78,13 @@
           const c = document.createElement('canvas');
           c.width = w; c.height = h;
           c.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve({ thumb: c.toDataURL('image/jpeg', 0.72), w: img.width, h: img.height });
+          resolve({ thumb: c.toDataURL('image/jpeg', 0.72), width: img.width, height: img.height });
         } catch (e) {
-          resolve({ thumb: '', w: img.width || 0, h: img.height || 0 });
+          resolve({ thumb: '', width: img.width || 0, height: img.height || 0 });
         }
         URL.revokeObjectURL(url);
       };
-      img.onerror = () => { URL.revokeObjectURL(url); resolve({ thumb: '', w: 0, h: 0 }); };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve({ thumb: '', width: 0, height: 0 }); };
       img.src = url;
     });
   }
@@ -90,9 +100,7 @@
         URL.revokeObjectURL(url);
         resolve(data);
       };
-      v.muted = true;
-      v.playsInline = true;
-      v.preload = 'metadata';
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
       v.onloadeddata = () => {
         try { v.currentTime = Math.min(0.5, (v.duration || 1) / 3); } catch (e) { /* ignore */ }
       };
@@ -103,55 +111,98 @@
           const c = document.createElement('canvas');
           c.width = w; c.height = h;
           c.getContext('2d').drawImage(v, 0, 0, w, h);
-          finish({ thumb: c.toDataURL('image/jpeg', 0.72), w: v.videoWidth, h: v.videoHeight });
+          finish({ thumb: c.toDataURL('image/jpeg', 0.72), width: v.videoWidth, height: v.videoHeight });
         } catch (e) {
-          finish({ thumb: '', w: v.videoWidth || 0, h: v.videoHeight || 0 });
+          finish({ thumb: '', width: v.videoWidth || 0, height: v.videoHeight || 0 });
         }
       };
-      v.onerror = () => finish({ thumb: '', w: 0, h: 0 });
-      setTimeout(() => finish({ thumb: '', w: 0, h: 0 }), 6000);
+      v.onerror = () => finish({ thumb: '', width: 0, height: 0 });
+      setTimeout(() => finish({ thumb: '', width: 0, height: 0 }), 8000);
       v.src = url;
     });
   }
 
+  function describe(file) {
+    return (/^video\//.test(file.type) ? thumbFromVideo : thumbFromImage)(file);
+  }
+
   /* ---------- public API ---------- */
 
+  function useServer(on) {
+    mode = on ? 'server' : 'browser';
+    serverIndex = null;
+    Object.keys(cache).forEach((k) => {
+      if (cache[k] && cache[k].url && cache[k].url.indexOf('blob:') === 0) {
+        try { URL.revokeObjectURL(cache[k].url); } catch (e) {}
+      }
+      delete cache[k];
+    });
+  }
+
+  function normalise(rec) {
+    return {
+      id: rec.id,
+      name: rec.name,
+      type: rec.type || rec.kind || 'image',
+      thumb: rec.thumb || '',
+      w: rec.width || rec.w || 0,
+      h: rec.height || rec.h || 0,
+      addedAt: rec.created_at || rec.addedAt || 0,
+    };
+  }
+
   function add(file) {
-    const type = /^video\//.test(file.type) ? 'video' : 'image';
-    const maker = type === 'video' ? thumbFromVideo : thumbFromImage;
-    return maker(file).then((info) => {
+    const kind = /^video\//.test(file.type) ? 'video' : 'image';
+
+    if (mode === 'server') {
+      return describe(file).then((info) =>
+        global.Api.uploadMedia(file, info).then((r) => {
+          const rec = normalise({
+            id: r.id, name: file.name || 'background', kind: kind,
+            thumb: info.thumb, width: info.width, height: info.height,
+          });
+          if (serverIndex) serverIndex[rec.id] = rec;
+          cache[rec.id] = { url: global.Api.mediaUrl(rec.id), type: kind, name: rec.name };
+          return rec;
+        }));
+    }
+
+    return describe(file).then((info) => {
       const record = {
         id: uid(),
-        name: file.name || (type === 'video' ? 'Video' : 'Image'),
-        type,
-        mime: file.type || (type === 'video' ? 'video/mp4' : 'image/jpeg'),
+        name: file.name || (kind === 'video' ? 'Video' : 'Image'),
+        type: kind,
+        mime: file.type || (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
         blob: file,
         thumb: info.thumb,
-        w: info.w,
-        h: info.h,
+        w: info.width,
+        h: info.height,
         addedAt: Date.now(),
       };
       return tx('readwrite').then((store) => new Promise((resolve, reject) => {
         const req = store.add(record);
-        req.onsuccess = () => resolve(record);
+        req.onsuccess = () => resolve(normalise(record));
         req.onerror = () => reject(req.error);
       }));
     });
   }
 
   function list() {
+    if (mode === 'server') {
+      return global.Api.listMedia().then((items) => {
+        const out = items.map(normalise);
+        serverIndex = {};
+        out.forEach((r) => { serverIndex[r.id] = r; });
+        return out;
+      }).catch(() => []);
+    }
     return tx('readonly').then((store) => new Promise((resolve, reject) => {
       const out = [];
       const req = store.openCursor();
       req.onsuccess = () => {
         const cur = req.result;
-        if (!cur) {
-          out.sort((a, b) => b.addedAt - a.addedAt);
-          resolve(out);
-          return;
-        }
-        const r = cur.value;
-        out.push({ id: r.id, name: r.name, type: r.type, thumb: r.thumb, w: r.w, h: r.h, addedAt: r.addedAt });
+        if (!cur) { out.sort((a, b) => b.addedAt - a.addedAt); resolve(out); return; }
+        out.push(normalise(cur.value));
         cur.continue();
       };
       req.onerror = () => reject(req.error);
@@ -159,6 +210,9 @@
   }
 
   function get(id) {
+    if (mode === 'server') {
+      return Promise.resolve(serverIndex ? serverIndex[id] || null : null);
+    }
     return tx('readonly').then((store) => new Promise((resolve, reject) => {
       const req = store.get(id);
       req.onsuccess = () => resolve(req.result || null);
@@ -168,8 +222,14 @@
 
   function remove(id) {
     if (cache[id]) {
-      try { URL.revokeObjectURL(cache[id].url); } catch (e) {}
+      if (cache[id].url && cache[id].url.indexOf('blob:') === 0) {
+        try { URL.revokeObjectURL(cache[id].url); } catch (e) {}
+      }
       delete cache[id];
+    }
+    if (mode === 'server') {
+      if (serverIndex) delete serverIndex[id];
+      return global.Api.removeMedia(id);
     }
     return tx('readwrite').then((store) => new Promise((resolve, reject) => {
       const req = store.delete(id);
@@ -178,23 +238,43 @@
     }));
   }
 
-  /* Synchronous-ish accessor for the renderer: returns the cached
-     { url, type } immediately, or null while it loads. When a load finishes it
-     fires `media:ready` on window so the caller can draw again. */
+  /* What the renderer calls. Returns { url, type } at once when known, or
+     null while it loads, firing `media:ready` when it is there. */
   function ensure(id) {
     if (!id) return null;
     if (cache[id]) return cache[id];
+
+    if (mode === 'server') {
+      // The URL is predictable, so the only unknown is whether it is a video.
+      if (serverIndex && serverIndex[id]) {
+        cache[id] = {
+          url: global.Api.mediaUrl(id),
+          type: serverIndex[id].type,
+          name: serverIndex[id].name,
+        };
+        return cache[id];
+      }
+      if (!pending.__list) {
+        pending.__list = true;
+        list().then(() => {
+          delete pending.__list;
+          global.dispatchEvent(new CustomEvent('media:ready', { detail: { id: id } }));
+        }).catch(() => { delete pending.__list; });
+      }
+      return null;
+    }
+
     if (pending[id] || !isAvailable()) return null;
     pending[id] = true;
     get(id).then((record) => {
       delete pending[id];
-      if (!record) return;
+      if (!record || !record.blob) return;
       cache[id] = {
         url: URL.createObjectURL(record.blob),
         type: record.type,
         name: record.name,
       };
-      global.dispatchEvent(new CustomEvent('media:ready', { detail: { id } }));
+      global.dispatchEvent(new CustomEvent('media:ready', { detail: { id: id } }));
     }).catch(() => { delete pending[id]; });
     return null;
   }
@@ -204,5 +284,8 @@
     return navigator.storage.estimate().then((e) => ({ usage: e.usage, quota: e.quota })).catch(() => null);
   }
 
-  global.Media = { add, list, get, remove, ensure, isAvailable, estimateUsage };
+  global.Media = {
+    add, list, get, remove, ensure, isAvailable, estimateUsage, useServer,
+    get mode() { return mode; },
+  };
 })(window);

@@ -140,6 +140,8 @@
     $('songMeta').textContent = bits.join('  ·  ');
     $('btnEditSong').disabled = !song;
     $('btnShareSong').disabled = !song;
+    $('btnSongLook').disabled = !song;
+    $('btnSongLook').classList.toggle('on', !!(song && song.themeOverride));
     $('btnAddToSet').disabled = !song;
     $('linesPerSlide').value = song && song.slideLines ? String(song.slideLines) : '';
   }
@@ -452,6 +454,59 @@
       Store.addToSetlist(song.id, null);
       renderAll();
     }
+  }
+
+  /* ---------- per-song look ---------- */
+
+  /* The theme system has always supported a per-song override; until now
+     nothing could set one, so every song shared the global background.
+     This pins the current look to the selected song. */
+  function toggleSongLook() {
+    const song = selectedSong();
+    if (!song) return;
+
+    if (song.themeOverride) {
+      Store.updateSong(song.id, { themeOverride: null });
+      toast('“' + song.title + '” follows the global look again.');
+    } else {
+      const t = Store.settings.theme;
+      Store.updateSong(song.id, {
+        themeOverride: {
+          bgType: t.bgType, bgColor: t.bgColor, bgColor2: t.bgColor2,
+          bgImage: t.bgImage, bgMediaId: t.bgMediaId, bgFit: t.bgFit,
+          bgDim: t.bgDim, bgBlur: t.bgBlur,
+          panelOn: t.panelOn, panelColor: t.panelColor, panelOpacity: t.panelOpacity,
+          panelBlur: t.panelBlur, panelPadX: t.panelPadX, panelPadY: t.panelPadY,
+          panelRadius: t.panelRadius, panelWidth: t.panelWidth,
+          textColor: t.textColor, fontFamily: t.fontFamily, fontWeight: t.fontWeight,
+          lineHeight: t.lineHeight, uppercase: t.uppercase, shadow: t.shadow, outline: t.outline,
+        },
+      });
+      toast('This look is now pinned to “' + song.title + '”. Other songs are unaffected.', 'ok');
+    }
+    Present.refresh(Store.song(song.id));
+    renderAll();
+  }
+
+  /* ---------- signing in ---------- */
+
+  function askPasscode() {
+    const code = global.prompt('This library is protected.\nEnter the passcode:');
+    if (code === null) {
+      toast('Working offline — changes stay in this browser until you sign in.', 'warn');
+      return;
+    }
+    Api.signIn(code, navigator.platform || '').then(() => {
+      Media.useServer(true);
+      return Sync.start();
+    }).then(() => {
+      const first = Store.songs()[0];
+      if (!selectedSongId && first) selectedSongId = first.id;
+      renderAll();
+      toast('Signed in. Library loaded.', 'ok');
+    }).catch((e) => {
+      toast(e && /passcode/i.test(String(e.message)) ? 'Wrong passcode.' : 'Could not sign in.', 'err');
+    });
   }
 
   /* ---------- sharing ---------- */
@@ -1004,7 +1059,6 @@
     });
 
     $('setlistSelect').addEventListener('change', (e) => {
-      Store.setSettings({});
       Store.state.activeSetlistId = e.target.value;
       Store.emit();
       renderAll();
@@ -1019,6 +1073,7 @@
     // song head
     $('btnEditSong').addEventListener('click', openEditor);
     $('btnShareSong').addEventListener('click', shareSong);
+    $('btnSongLook').addEventListener('click', toggleSongLook);
     $('btnShareSet').addEventListener('click', shareSetlist);
     $('btnAddToSet').addEventListener('click', () => {
       if (selectedSongId) { Store.addToSetlist(selectedSongId, null); renderAll(); toast('Added to service order.'); }
@@ -1298,17 +1353,20 @@
       resizeTimer = setTimeout(() => { renderGrid(); renderPreviews(); renderSettingsPreview(); }, 120);
     });
 
-    // Keep the library on disk too, when server.py is serving us.
+    // Connect to the backend, if one is serving us.
     if (typeof Sync !== 'undefined') {
       Sync.init().then((r) => {
-        if (!r.available) return;
-        if (r.adopted) {
-          const first = Store.songs()[0];
-          if (!selectedSongId && first) selectedSongId = first.id;
-          renderAll();
-          toast('Library loaded from disk (' + Store.songs().length + ' songs).', 'ok');
+        if (!r.available) {
+          // statically hosted: browser storage only, media stays in IndexedDB
+          return;
         }
-      });
+        if (r.needsPasscode) { askPasscode(); return; }
+        Media.useServer(true);
+        const first = Store.songs()[0];
+        if (!selectedSongId && first) selectedSongId = first.id;
+        renderAll();
+        if (r.songs) toast('Library loaded (' + r.songs + ' songs) from the shared database.', 'ok');
+      }).catch((e) => console.warn('sync init failed', e));
     }
 
     consumeShareLink();

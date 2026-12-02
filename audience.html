@@ -33,6 +33,7 @@
     </div>
   </div>
 
+<script src="js/api.js?v=1.6.0"></script>
 <script src="js/media.js?v=1.5.7"></script>
 <script src="js/render.js?v=1.5.7"></script>
 <script>
@@ -53,9 +54,6 @@
     var msg = ev.data;
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'ws:state') { current = msg.payload; draw(); }
-    else if (msg.type === 'ws:ping' && window.opener) {
-      try { window.opener.postMessage({ type: 'ws:pong' }, '*'); } catch (e) {}
-    }
   });
 
   window.addEventListener('resize', draw);

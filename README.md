@@ -291,11 +291,31 @@ lyrics publicly is not covered by a display licence.
 
 ---
 
+## The backend
+
+Run by `server.py`, standard library only. It owns the library so that more
+than one machine can share it:
+
+- **SQLite** at `data/lumen.db` — songs, service orders, settings, media and
+  sessions, not one big JSON file.
+- **A REST API**: `/api/songs`, `/api/setlists`, `/api/settings`, `/api/media`,
+  `/api/auth/*`, `/api/library`, `/api/version`.
+- **Media in the database.** Background photos and videos upload as raw bytes
+  and are served by URL, so one added on the office laptop shows up on the one
+  running the service.
+- **An optional passcode.** Set one and the library needs signing in; the
+  session lasts 60 days per device. Media bytes stay public to anyone who can
+  reach the server so the projector window never has to authenticate.
+- An older `library.json` is imported automatically the first time.
+
+Statically hosted there is no backend, and the app runs on browser storage by
+itself — see *Giving it to someone else*.
+
 ## Your data
 
 Songs and settings are saved two ways at once:
 
-- **To disk**, at `~/Library/Application Support/Lumen/library.json`, a moment
+- **To the database**, at `~/Library/Application Support/Lumen/lumen.db`, a moment
   after every change and again as you close the window. The ten most recent
   versions are kept in `backups/` beside it. This is the copy that matters: it
   survives a cleared browser, a different browser, and reinstalling the app.
@@ -318,7 +338,7 @@ right way to move everything to another computer.
 install.command  builds and installs Lumen.app into ~/Applications
 watch.command    live-updates the installed app while you edit
 build-web.command  writes web-build/, the publishable copy
-server.py        local server: serves the app, saves the library to disk
+server.py        the backend: REST API, SQLite library, media storage
 index.html       operator console
 audience.html    the output window that goes on the projector
 stage.html       confidence monitor for the worship leader
@@ -332,7 +352,8 @@ js/present.js    live state, output/stage windows, auto-advance
 js/share.js      song and setlist share links
 js/listen.js     experimental audio following
 js/scenes.js     built-in nature backgrounds, drawn as SVG
-js/sync.js       keeps the library on disk via server.py
+js/api.js        the client half of the backend
+js/sync.js       keeps the library in step with the server
 js/app.js        the operator UI
 css/slide.css    slide styling, shared by previews and output
 css/app.css      operator console styling

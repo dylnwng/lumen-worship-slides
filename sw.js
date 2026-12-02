@@ -10,7 +10,7 @@
    from disk skips this entirely (and that's fine — local files can't go
    offline). Use start.command to get the real thing. */
 
-const VERSION = 'lumen-v1.6.0';
+const VERSION = 'lumen-v1.7.0';
 const SHELL = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const SHELL = [
   './css/app.css',
   './css/slide.css',
   './js/parse.js',
+  './js/api.js',
   './js/media.js',
   './js/scenes.js',
   './js/store.js',

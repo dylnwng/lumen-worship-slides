@@ -1,105 +1,152 @@
-/* sync.js — keep the library on disk as well as in the browser.
+/* sync.js — keeps the library in step with the backend.
 
-   localStorage belongs to one browser on one machine and vanishes when
-   someone clears site data. When the app is served by server.py there is a
-   real file behind it (data/library.json), so the library survives a cleared
-   browser, moves with the folder, and can be backed up like any other file.
+   The browser copy stays the working copy: it is synchronous, instant, and
+   there when the network is not. The server is the shared copy of record.
+   On open we take the server's version; after that every change is pushed
+   a moment later, and again as the window closes.
 
-   Browser storage stays the primary copy — it is synchronous and always
-   there — and the file is kept in step behind it. */
+   With no backend (a statically hosted copy) everything here quietly stands
+   down and the app runs on browser storage alone. */
 (function (global) {
   'use strict';
 
-  const ENDPOINT = 'api/library';
-  const state = { available: false, lastSaved: 0, saving: false, dirty: false, error: '' };
+  const state = {
+    available: false,
+    signedIn: false,
+    lastSaved: 0,
+    saving: false,
+    dirty: false,
+    error: '',
+  };
+
   let timer = null;
+  let lastPushed = '';
 
   function canSync() {
-    return global.location.protocol.indexOf('http') === 0;
+    return global.location.protocol.indexOf('http') === 0 && typeof global.Api !== 'undefined';
   }
 
-  /* Is a Lumen server (rather than a plain static host) behind this page? */
-  function probe() {
-    if (!canSync()) return Promise.resolve(null);
-    return fetch(ENDPOINT, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => { state.available = !!data; return data; })
-      .catch(() => { state.available = false; return null; });
+  /* ---------- pulling ---------- */
+
+  function adopt(payload) {
+    if (!payload) return false;
+    const songs = payload.songs || [];
+    const setlists = payload.setlists || [];
+    const settings = payload.settings || {};
+
+    const store = Store.state;
+    const songMap = {};
+    songs.forEach((s) => { songMap[s.id] = s; });
+
+    const setMap = {};
+    setlists.forEach((sl) => { setMap[sl.id] = sl; });
+
+    // The server is authoritative on open. Anything created offline in this
+    // browser since is kept, then pushed back up on the next save.
+    Object.values(store.songs || {}).forEach((local) => {
+      if (!songMap[local.id]) songMap[local.id] = local;
+    });
+    Object.values(store.setlists || {}).forEach((local) => {
+      if (!setMap[local.id]) setMap[local.id] = local;
+    });
+
+    store.songs = songMap;
+    store.setlists = setMap;
+    if (settings && Object.keys(settings).length) {
+      store.settings = Object.assign({}, store.settings, settings);
+      if (settings.theme) store.settings.theme = Object.assign({}, Store.DEFAULT_THEME, settings.theme);
+    }
+    if (!store.setlists[store.activeSetlistId]) {
+      const first = Object.keys(store.setlists)[0];
+      store.activeSetlistId = first || null;
+    }
+    Store.emit();
+    return true;
   }
 
-  function save(force) {
-    if (!state.available) return Promise.resolve(false);
+  function pull() {
+    return Api.fetchLibrary().then((payload) => {
+      const changed = adopt(payload);
+      lastPushed = snapshot();
+      return { songs: (payload.songs || []).length, changed: changed };
+    });
+  }
+
+  /* ---------- pushing ---------- */
+
+  function snapshot() {
+    const s = Store.state;
+    return JSON.stringify({
+      songs: Object.values(s.songs || {}),
+      setlists: Object.values(s.setlists || {}),
+      settings: s.settings,
+    });
+  }
+
+  function push(force) {
+    if (!state.available || !state.signedIn) return Promise.resolve(false);
+
+    const now = snapshot();
+    if (!force && now === lastPushed) return Promise.resolve(false);
     if (state.saving && !force) { state.dirty = true; return Promise.resolve(false); }
+
     state.saving = true;
-    const body = Store.exportJson();
-    return fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: body,
-    }).then((res) => {
+    const s = Store.state;
+    const payload = JSON.parse(now);
+
+    return Promise.all([
+      Api.saveSongs(payload.songs),
+      Promise.all(payload.setlists.map((sl) => Api.saveSetlist(sl))),
+      Api.saveSettings(payload.settings),
+    ]).then(() => {
       state.saving = false;
-      if (!res.ok) throw new Error('save failed: ' + res.status);
       state.lastSaved = Date.now();
       state.error = '';
-      if (state.dirty) { state.dirty = false; return save(true); }
+      lastPushed = now;
+      if (state.dirty) { state.dirty = false; return push(true); }
       return true;
     }).catch((e) => {
       state.saving = false;
       state.error = String(e.message || e);
+      if (e.needsPasscode) state.signedIn = false;
       console.warn('Library sync failed:', e);
       return false;
     });
   }
 
   function scheduleSave() {
-    if (!state.available) return;
+    if (!state.available || !state.signedIn) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; save(false); }, 700);
+    timer = setTimeout(() => { timer = null; push(false); }, 700);
   }
 
-  /* On the way out there is no time for a normal request, so hand the bytes
-     to the browser to deliver after the page is gone. */
+  /* On the way out there is no time for a round trip, so hand the bytes to
+     the browser to deliver after the page is gone. */
   function flush() {
-    if (!state.available) return;
+    if (!state.available || !state.signedIn) return;
     if (timer) { clearTimeout(timer); timer = null; }
-    const body = Store.exportJson();
+    if (snapshot() === lastPushed) return;
+    const body = JSON.stringify({ data: {
+      songs: Store.state.songs,
+      setlists: Store.state.setlists,
+      settings: Store.state.settings,
+    } });
     try {
       if (navigator.sendBeacon) {
-        navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'application/json' }));
+        navigator.sendBeacon('api/library', new Blob([body], { type: 'application/json' }));
         return;
       }
     } catch (e) { /* fall through */ }
     try {
-      fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true });
+      fetch('api/library', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: body, keepalive: true, credentials: 'same-origin',
+      });
     } catch (e) { /* nothing more we can do */ }
-  }
-
-  /* Decide between what the file holds and what this browser holds. */
-  function adopt(fileData) {
-    if (!fileData || !fileData.data) return false;
-    const incoming = fileData.data;
-    const incomingSongs = Object.keys(incoming.songs || {}).length;
-    const localSongs = Store.songs().length;
-
-    // Nothing here yet: take the file as-is. This is the normal path on a new
-    // browser, a new machine, or after someone clears their site data.
-    if (localSongs === 0 && incomingSongs > 0) {
-      Store.importJson(JSON.stringify(fileData), 'replace');
-      return true;
-    }
-    // Both have songs: merge rather than clobber either side.
-    if (incomingSongs > 0) {
-      Store.importJson(JSON.stringify(fileData), 'merge');
-      return true;
-    }
-    return false;
   }
 
   /* ---------- live update ---------- */
 
-  /* Poll the server's file stamp so an edit refreshes the window by itself.
-     Never reload out from under a service: if a slide is live or the output
-     screen is open, offer the reload instead of taking it. */
   function onUpdate() {
     const presenting = global.Present &&
       (global.Present.live.index >= 0 || global.Present.live.outputOpen || global.Present.live.stageOpen);
@@ -128,44 +175,55 @@
     if (!canSync()) return;
     let known = null;
     let misses = 0;
-    // A hosted copy has no Lumen server behind it, so give up quickly rather
-    // than asking a web host for a file that will never be there.
-    const timer = setInterval(() => {
+    const poll = setInterval(() => {
       fetch('api/version', { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
         .then((d) => {
-          if (!d || !d.v) {
-            if (++misses >= 2) clearInterval(timer);
-            return;
-          }
+          if (!d || !d.v) { if (++misses >= 2) clearInterval(poll); return; }
           misses = 0;
           if (known === null) { known = d.v; return; }
           if (d.v === known) return;
           known = d.v;
           onUpdate();
         })
-        .catch(() => { if (++misses >= 2) clearInterval(timer); });
+        .catch(() => { if (++misses >= 2) clearInterval(poll); });
     }, 2000);
   }
 
+  /* ---------- boot ---------- */
+
   function init() {
     watchVersion();
-    return probe().then((data) => {
-      if (!state.available) return { available: false, adopted: false };
-      const adopted = adopt(data);
+    if (!canSync()) return Promise.resolve({ available: false });
 
-      Store.subscribe(scheduleSave);
-      global.addEventListener('pagehide', flush);
-      global.addEventListener('beforeunload', flush);
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') flush();
+    return Api.probe().then((info) => {
+      state.available = info.available;
+      state.signedIn = info.signedIn;
+      if (!info.available) return { available: false };
+      if (!info.signedIn) return { available: true, needsPasscode: true };
+
+      return pull().then((r) => {
+        Store.subscribe(scheduleSave);
+        global.addEventListener('pagehide', flush);
+        global.addEventListener('beforeunload', flush);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flush();
+        });
+        return { available: true, signedIn: true, songs: r.songs };
       });
-
-      // write once at startup so a brand-new install gets its file
-      scheduleSave();
-      return { available: true, adopted: adopted };
     });
   }
 
-  global.Sync = { init, save, flush, state, probe };
+  /* Called after a successful passcode entry. */
+  function start() {
+    state.signedIn = true;
+    return pull().then((r) => {
+      Store.subscribe(scheduleSave);
+      global.addEventListener('pagehide', flush);
+      global.addEventListener('beforeunload', flush);
+      return r;
+    });
+  }
+
+  global.Sync = { init, start, push, flush, pull, state };
 })(window);
