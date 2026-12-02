@@ -26,6 +26,7 @@
 
   const cache = {};                // id -> { url, type, name }
   const pending = {};
+  const missing = {};              // ids we looked for and did not find
   let serverIndex = null;          // id -> record, once listed
 
   /* ---------- IndexedDB (browser mode) ---------- */
@@ -131,6 +132,7 @@
   function useServer(on) {
     mode = on ? 'server' : 'browser';
     serverIndex = null;
+    Object.keys(missing).forEach((k) => { delete missing[k]; });
     Object.keys(cache).forEach((k) => {
       if (cache[k] && cache[k].url && cache[k].url.indexOf('blob:') === 0) {
         try { URL.revokeObjectURL(cache[k].url); } catch (e) {}
@@ -162,6 +164,7 @@
             thumb: info.thumb, width: info.width, height: info.height,
           });
           if (serverIndex) serverIndex[rec.id] = rec;
+          delete missing[rec.id];
           cache[rec.id] = { url: global.Api.mediaUrl(rec.id), type: kind, name: rec.name };
           return rec;
         }));
@@ -244,15 +247,26 @@
     if (!id) return null;
     if (cache[id]) return cache[id];
 
+    // A background that has been deleted — on another machine, say, while a
+    // song here still points at it. Without this the renderer asks, the
+    // lookup fires media:ready, the renderer draws again and asks again:
+    // measured at roughly 290 requests a second, for as long as that slide
+    // is on screen.
+    if (missing[id]) return null;
+
     if (mode === 'server') {
       // The URL is predictable, so the only unknown is whether it is a video.
-      if (serverIndex && serverIndex[id]) {
-        cache[id] = {
-          url: global.Api.mediaUrl(id),
-          type: serverIndex[id].type,
-          name: serverIndex[id].name,
-        };
-        return cache[id];
+      if (serverIndex) {
+        if (serverIndex[id]) {
+          cache[id] = {
+            url: global.Api.mediaUrl(id),
+            type: serverIndex[id].type,
+            name: serverIndex[id].name,
+          };
+          return cache[id];
+        }
+        missing[id] = true;        // the library is loaded and it is not in it
+        return null;
       }
       if (!pending.__list) {
         pending.__list = true;
@@ -268,14 +282,14 @@
     pending[id] = true;
     get(id).then((record) => {
       delete pending[id];
-      if (!record || !record.blob) return;
+      if (!record || !record.blob) { missing[id] = true; return; }
       cache[id] = {
         url: URL.createObjectURL(record.blob),
         type: record.type,
         name: record.name,
       };
       global.dispatchEvent(new CustomEvent('media:ready', { detail: { id: id } }));
-    }).catch(() => { delete pending[id]; });
+    }).catch(() => { delete pending[id]; missing[id] = true; });
     return null;
   }
 

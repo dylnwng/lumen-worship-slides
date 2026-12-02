@@ -43,6 +43,14 @@
     if (!before) return;
     record(label, () => {
       Store.state.songs[before.id] = before;
+      // If the song was deleted after this snapshot, putting it back in the
+      // library while it also sat in the trash left it in both at once.
+      if (Store.state.trash && Store.state.trash[before.id]) {
+        delete Store.state.trash[before.id];
+        if (typeof global.Sync !== 'undefined' && global.Sync.forgetDeletion) {
+          global.Sync.forgetDeletion(before.id);
+        }
+      }
       Store.emit();
       if (global.Present && global.Present.live.songId === before.id) {
         global.Present.refresh(before);

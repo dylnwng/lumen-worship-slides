@@ -422,39 +422,4 @@ uploaded anywhere.
 
 Background photos and videos stay in the browser's IndexedDB (they are far too
 large for the library file), so move those across with the machine, or re-add
-them. **Export backup** still writes a single portable JSON file, which is the
-right way to move everything to another computer.
-
----
-
-## Files
-
-```
-install.command  builds and installs Lumen.app into ~/Applications
-watch.command    live-updates the installed app while you edit
-build-web.command  writes web-build/, the publishable copy
-server.py        the backend: REST API, SQLite library, media storage
-index.html       operator console
-audience.html    the output window that goes on the projector
-stage.html       confidence monitor for the worship leader
-start.command    double-click launcher (serves over localhost)
-sw.js            offline cache
-js/parse.js      song text → structured sections (all import formats)
-js/store.js      library, setlists, settings, slide building, persistence
-js/media.js      background photos and videos, in IndexedDB
-js/render.js     draws a slide; shared by previews and the output window
-js/present.js    live state, output/stage windows, auto-advance
-js/share.js      song and setlist share links
-js/listen.js     experimental audio following
-js/scenes.js     built-in nature backgrounds, drawn as SVG
-js/api.js        the client half of the backend
-js/sync.js       keeps the library in step with the server
-js/app.js        the operator UI
-css/slide.css    slide styling, shared by previews and output
-css/app.css      operator console styling
-```
-
-No build step, no dependencies. Edit a file, reload the page.
-
-The `?v=` numbers on the script tags are cache busters — bump them (and `VERSION`
-in `sw.js`) after editing a JS or CSS file so browsers pick up the change.
+them. **Export backup** still writes a single 

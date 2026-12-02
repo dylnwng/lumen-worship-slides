@@ -314,15 +314,16 @@
     const n = Math.max(1, perSlide | 0);
     const out = [];
     for (let i = 0; i < lines.length; i += n) out.push(lines.slice(i, i + n));
-    // avoid a lonely trailing line when it can join the previous slide
-    if (out.length > 1 && out[out.length - 1].length === 1 && n > 2) {
+    // A single line stranded on the last slide looks wrong, so even the last
+    // two out instead of merging them. Merging pushed a slide to n+1 lines,
+    // which quietly broke the setting: "4 lines" could put 5 on screen.
+    if (out.length > 1 && out[out.length - 1].length === 1) {
       const last = out.pop();
-      out[out.length - 1] = out[out.length - 1].concat(last);
-      if (out[out.length - 1].length > n + 1) {
-        const over = out[out.length - 1];
-        out[out.length - 1] = over.slice(0, n);
-        out.push(over.slice(n));
-      }
+      const prev = out.pop();
+      const merged = prev.concat(last);
+      const half = Math.ceil(merged.length / 2);
+      out.push(merged.slice(0, half));
+      out.push(merged.slice(half));
     }
     return out;
   }

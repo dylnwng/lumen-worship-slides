@@ -91,6 +91,17 @@ done.
 
 ---
 
+## Known limitations
+
+- A lyric line consisting of a single bare note letter — a line that is just
+  "A", say — is read as a chord and dropped. Telling it apart from a chord
+  sheet's lone "G" over a bar needs context the parser does not keep, and the
+  wrong guess is bad either way. Rare enough to live with, and an edit fixes
+  it, but it is a real hole rather than an oversight.
+- Listen mode has never heard a real band.
+- The output window placing itself on a second display is written and opens
+  correctly, but has not been tried against an actual projector.
+
 ## Honest status
 
 **Working and tested:** import from five formats, section detection,
