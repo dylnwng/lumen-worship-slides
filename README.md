@@ -140,6 +140,10 @@ all, the text is split on blank lines and a repeated block is treated as the cho
 *Theme & settings → Background*. Drop in your own photos or **looping videos**
 (mp4/webm) — they're kept in the browser's IndexedDB, so large files are fine.
 
+Eight photographs ship with it — forest, mountain, sea, field, dusk — all CC0
+or public domain, so they can be redistributed with the app and need no
+credit on screen. Sources are listed in `scenes/CREDITS.md`.
+
 **Looks** at the top of the settings dialog are one-click presets:
 
 - **Photo + light panel** — the readable way to put dark text over a bright

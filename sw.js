@@ -10,7 +10,7 @@
    from disk skips this entirely (and that's fine — local files can't go
    offline). Use start.command to get the real thing. */
 
-const VERSION = 'lumen-v1.12.0';
+const VERSION = 'lumen-v1.13.0';
 const SHELL = [
   './',
   './index.html',
@@ -35,6 +35,14 @@ const SHELL = [
   './js/app.js',
   './manifest.webmanifest',
   './icon.svg',
+  './scenes/sunrise-lake.jpg',
+  './scenes/misty-forest.jpg',
+  './scenes/mountain-mist.jpg',
+  './scenes/forest-light.jpg',
+  './scenes/ocean-calm.jpg',
+  './scenes/golden-field.jpg',
+  './scenes/dusk-sky.jpg',
+  './scenes/still-water.jpg',
 ];
 
 self.addEventListener('install', (event) => {

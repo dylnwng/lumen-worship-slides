@@ -17,7 +17,7 @@ echo "  Building the publishable copy…"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-for item in index.html audience.html stage.html sw.js manifest.webmanifest icon.svg js css; do
+for item in index.html audience.html stage.html sw.js manifest.webmanifest icon.svg js css scenes; do
   [ -e "$SRC/$item" ] && cp -R "$SRC/$item" "$OUT/"
 done
 

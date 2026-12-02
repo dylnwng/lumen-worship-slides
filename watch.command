@@ -32,7 +32,7 @@ echo "  Save a file and the Lumen window will refresh itself."
 echo "  Press Ctrl-C to stop."
 echo ""
 
-ITEMS=(index.html audience.html stage.html sw.js manifest.webmanifest icon.svg server.py js css)
+ITEMS=(index.html audience.html stage.html sw.js manifest.webmanifest icon.svg server.py js css scenes)
 
 sync_once() {
   # -c compares by checksum, so a file that was merely touched is not copied

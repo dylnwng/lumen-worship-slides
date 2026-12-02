@@ -20,7 +20,7 @@ rm -rf "$DEST"
 mkdir -p "$DEST/Contents/MacOS" "$DEST/Contents/Resources/site" "$DATA"
 
 # the app carries its own copy of the site
-for item in index.html audience.html stage.html sw.js manifest.webmanifest icon.svg server.py js css native; do
+for item in index.html audience.html stage.html sw.js manifest.webmanifest icon.svg server.py js css scenes native; do
   [ -e "$SRC/$item" ] && cp -R "$SRC/$item" "$DEST/Contents/Resources/site/"
 done
 
