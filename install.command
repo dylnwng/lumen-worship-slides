@@ -87,7 +87,7 @@ fi
 
 if [ -z "$PORT" ]; then
   DETAIL="$(tail -3 "$LOG" 2>/dev/null | tr -d '"' | tr '\n' ' ')"
-  fail "The local server did not start. $DETAIL"
+  fail "Lumen could not start its library server. $DETAIL"
 fi
 
 URL="http://localhost:$PORT/"

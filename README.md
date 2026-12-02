@@ -4,10 +4,27 @@ A ProPresenter-style lyric presentation app that runs in your browser. Paste or
 import a song, it splits into labelled slides (Verse 1, Chorus, Bridge…), you set
 the arrangement, and a second window drives the projector.
 
-No account, no server, no subscription. Everything is stored in your browser on
-your own machine.
+No account, no subscription, nothing to sign up for. Your songs live in a small
+database on your own machine, which Lumen runs for itself.
 
 ---
+
+## Starting Lumen
+
+**Open Lumen from Spotlight** (⌘-Space, type "Lumen") or from your
+`Applications` folder. That is the whole thing — there is nothing to run in a
+terminal.
+
+It takes a few seconds the first time after an update, because macOS
+re-checks the app; after that it is quick. A window opens with no address bar:
+that is Lumen.
+
+Quitting that window leaves Lumen running in the background. To stop it
+completely, quit **Lumen** from the Dock.
+
+If it has never been installed on this Mac, or you have changed the code,
+double-click `install.command` in this folder once and it will build the app
+and open it.
 
 ## Installing it
 
