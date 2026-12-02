@@ -106,4 +106,17 @@
 
   document.addEventListener('dblclick', function () {
     if (document.fullscreenElement) document.exitFullscreen();
-    else if (document.documentElement.requestFullsc
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+
+  window.addEventListener('beforeunload', function () {
+    if (window.opener) { try { window.opener.postMessage({ type: 'ws:closed' }, '*'); } catch (e) {} }
+  });
+
+  if (window.opener) {
+    try { window.opener.postMessage({ type: 'ws:ready' }, '*'); } catch (e) {}
+  }
+})();
+</script>
+</body>
+</html>

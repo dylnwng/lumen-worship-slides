@@ -1231,6 +1231,7 @@
       if (Present.isOutputOpen()) { Present.closeOutput(); return; }
       const r = Present.openOutput();
       if (!r.ok) toast('Your browser blocked the pop-up. Allow pop-ups for this page, then try again.', 'err');
+      else if (r.native) toast(Present.live.outputOpen ? 'Output screen on. It goes to the projector by itself.' : 'Output screen off.', 'ok');
       else toast('Output window opened — drag it to the projector and press F.', 'ok');
     });
 
@@ -1480,7 +1481,7 @@
       if (Present.isStageOpen()) { Present.closeStage(); return; }
       const r = Present.openStage();
       if (!r.ok) toast('Your browser blocked the pop-up. Allow pop-ups for this page, then try again.', 'err');
-      else toast('Stage display opened — put it on the monitor the band can see.', 'ok');
+      else toast(r.native && !Present.live.stageOpen ? 'Stage display off.' : 'Stage display opened — put it on the monitor the band can see.', 'ok');
     });
 
     $('autoOn').addEventListener('change', (e) => {

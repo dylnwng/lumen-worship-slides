@@ -419,4 +419,7 @@
     addSong, updateSong, deleteSong, applyLyricEdit,
     restoreSong, trashList, purgeFromTrash, emptyTrash,
     activeSetlist, addSetlist, addToSetlist, removeFromSetlist, moveSetlistItem, reorderSetlist,
-    setThe
+    setTheme, setSettings, themeFor, DEFAULT_THEME,
+    buildSlides, exportJson, importJson,
+  };
+})(window);

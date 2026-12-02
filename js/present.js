@@ -103,6 +103,15 @@
   /* ---------- output window ---------- */
 
   function openOutput() {
+    // In the native app the shell intercepts this and opens a real window on
+    // the projector, so there is no handle to keep and nothing to block.
+    if (global.__lumenNative) {
+      global.open('audience.html', 'lumenOutput');
+      live.outputOpen = !live.outputOpen;
+      emit();
+      if (live.outputOpen) push();
+      return { ok: true, native: true };
+    }
     const features = 'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no';
     try {
       outputWin = global.open('audience.html', 'lumenOutput', features);
@@ -124,6 +133,7 @@
   }
 
   function closeOutput() {
+    if (global.__lumenNative) { return openOutput(); }   // the shell toggles it
     if (outputWin && !outputWin.closed) { try { outputWin.close(); } catch (e) {} }
     outputWin = null;
     live.outputOpen = false;
@@ -132,6 +142,7 @@
 
   let watchTimer = null;
   function watchWindows() {
+    if (global.__lumenNative) return;   // nothing to watch; the shell owns them
     if (watchTimer) clearInterval(watchTimer);
     watchTimer = setInterval(() => {
       let changed = false;
@@ -223,6 +234,13 @@
   /* ---------- stage display ---------- */
 
   function openStage() {
+    if (global.__lumenNative) {
+      global.open('stage.html', 'lumenStage');
+      live.stageOpen = !live.stageOpen;
+      emit();
+      if (live.stageOpen) push();
+      return { ok: true, native: true };
+    }
     try {
       stageWin = global.open('stage.html', 'lumenStage', 'width=1100,height=620,menubar=no,toolbar=no,location=no,status=no');
     } catch (e) { stageWin = null; }
@@ -236,6 +254,7 @@
   }
 
   function closeStage() {
+    if (global.__lumenNative) { return openStage(); }
     if (stageWin && !stageWin.closed) { try { stageWin.close(); } catch (e) {} }
     stageWin = null;
     live.stageOpen = false;
@@ -267,4 +286,10 @@
     openOutput, closeOutput,
     openStage, closeStage,
     isOutputOpen: () => !!(outputWin && !outputWin.closed),
-    isStageOpen: () => !!(stageWin && 
+    isStageOpen: () => !!(stageWin && !stageWin.closed),
+    setAuto, armAuto, clearAuto,
+    startCountdown, stopCountdown,
+    load, refresh, go, next, prev, setMode,
+    currentSlide, nextSlide, payload,
+  };
+})(window);

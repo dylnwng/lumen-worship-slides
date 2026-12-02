@@ -106,4 +106,15 @@ done.
 
 **Working and tested:** import from five formats, section detection,
 arrangements, slide building, the output and stage windows, keyboard
-transport, backgrounds including built-i
+transport, backgrounds including built-in scenes and the text panel, timed
+auto-advance, share links, CSV reporting, offline mode, disk and database
+persistence, the Mac app, live update while editing, and static hosting.
+
+**Working but unproven in the room:** listen mode. The alignment is strong
+against simulated recognition errors — it holds at 60% word error — but no
+real band has ever sung at it.
+
+**Not built:** everything in the MVP table above.
+
+The gap between "works on my desk" and "a volunteer runs a service on it
+without me" is items 1–7. Everything after that is polish and reach.

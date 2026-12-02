@@ -32,17 +32,27 @@ static WKWebView *LumenMakeWebView(void) {
     config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
     [config.preferences setValue:@YES forKey:@"developerExtrasEnabled"];
 
+    // Let the page know, so it can describe the output screen correctly
+    // rather than talking about pop-ups and dragging windows.
+    WKUserScript *flag = [[WKUserScript alloc]
+        initWithSource:@"window.__lumenNative = true;"
+         injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+      forMainFrameOnly:NO];
+    [config.userContentController addUserScript:flag];
+
     WKWebView *view = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
     view.allowsBackForwardNavigationGestures = NO;
     [view setValue:@NO forKey:@"drawsBackground"];
     return view;
 }
 
-@interface LumenDelegate : NSObject <NSApplicationDelegate>
+@interface LumenDelegate : NSObject <NSApplicationDelegate, WKUIDelegate>
 @property (strong) NSWindow *consoleWindow;
 @property (strong) NSWindow *outputWindow;
 @property (strong) WKWebView *console;
 @property (strong) WKWebView *output;
+@property (strong) NSWindow *stageWindow;
+@property (strong) WKWebView *stage;
 @end
 
 @implementation LumenDelegate
@@ -53,6 +63,7 @@ static WKWebView *LumenMakeWebView(void) {
     NSString *base = LumenBaseURLString();
 
     self.console = LumenMakeWebView();
+    self.console.UIDelegate = self;
     self.consoleWindow = [[NSWindow alloc]
         initWithContentRect:NSMakeRect(0, 0, 1440, 900)
                   styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
@@ -99,6 +110,7 @@ static WKWebView *LumenMakeWebView(void) {
     NSRect frame = screen ? screen.frame : NSMakeRect(0, 0, 1280, 720);
 
     self.output = LumenMakeWebView();
+    self.output.UIDelegate = self;
     NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
                                                    styleMask:NSWindowStyleMaskBorderless
                                                      backing:NSBackingStoreBuffered
@@ -122,9 +134,115 @@ static WKWebView *LumenMakeWebView(void) {
     }
 }
 
+#pragma mark - what a plain web view ignores
+
+/* Without these a WKWebView silently drops window.open, alert, confirm,
+   prompt and file pickers. The page uses all of them, so leaving them out
+   left buttons that looked fine and did nothing. */
+
+- (WKWebView *)webView:(WKWebView *)webView
+    createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
+               forNavigationAction:(WKNavigationAction *)navigationAction
+                    windowFeatures:(WKWindowFeatures *)windowFeatures {
+    NSURL *url = navigationAction.request.URL;
+    if (!url) return nil;
+
+    BOOL local = [url.host isEqualToString:@"localhost"] || [url.host isEqualToString:@"127.0.0.1"];
+    if (local && [url.path rangeOfString:@"audience"].location != NSNotFound) {
+        [self toggleOutput:nil];
+        return nil;
+    }
+    if (local && [url.path rangeOfString:@"stage"].location != NSNotFound) {
+        [self toggleStage:nil];
+        return nil;
+    }
+    // Anything else — SongSelect, say — belongs in the real browser.
+    [[NSWorkspace sharedWorkspace] openURL:url];
+    return nil;
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSString *)message
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))completionHandler {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Lumen";
+    alert.informativeText = message;
+    [alert addButtonWithTitle:@"OK"];
+    [alert beginSheetModalForWindow:webView.window completionHandler:^(NSModalResponse r) {
+        completionHandler();
+    }];
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Lumen";
+    alert.informativeText = message;
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+    [alert beginSheetModalForWindow:webView.window completionHandler:^(NSModalResponse r) {
+        completionHandler(r == NSAlertFirstButtonReturn);
+    }];
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt
+    defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame
+    completionHandler:(void (^)(NSString *))completionHandler {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.messageText = @"Lumen";
+    alert.informativeText = prompt;
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+
+    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
+    field.stringValue = defaultText ?: @"";
+    alert.accessoryView = field;
+
+    [alert beginSheetModalForWindow:webView.window completionHandler:^(NSModalResponse r) {
+        completionHandler(r == NSAlertFirstButtonReturn ? field.stringValue : nil);
+    }];
+    [field becomeFirstResponder];
+}
+
+- (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))completionHandler {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection;
+    panel.canChooseDirectories = NO;
+    panel.canChooseFiles = YES;
+    [panel beginSheetModalForWindow:webView.window completionHandler:^(NSModalResponse r) {
+        completionHandler(r == NSModalResponseOK ? panel.URLs : nil);
+    }];
+}
+
+#pragma mark - stage display
+
+- (void)toggleStage:(id)sender {
+    if (self.stageWindow) {
+        [self.stageWindow close];
+        self.stageWindow = nil;
+        self.stage = nil;
+        return;
+    }
+    self.stage = LumenMakeWebView();
+    self.stage.UIDelegate = self;
+    NSWindow *window = [[NSWindow alloc]
+        initWithContentRect:NSMakeRect(0, 0, 1100, 620)
+                  styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable)
+                    backing:NSBackingStoreBuffered defer:NO];
+    window.title = @"Stage display";
+    window.contentView = self.stage;
+    window.releasedWhenClosed = NO;
+    [window center];
+    [window makeKeyAndOrderFront:nil];
+    NSString *url = [LumenBaseURLString() stringByAppendingString:@"stage.html"];
+    [self.stage loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];
+    self.stageWindow = window;
+}
+
 - (void)reloadAll:(id)sender {
     [self.console reload];
     [self.output reload];
+    [self.stage reload];
 }
 
 #pragma mark - menu
@@ -153,6 +271,12 @@ static WKWebView *LumenMakeWebView(void) {
                                                         action:@selector(reloadAll:)
                                                  keyEquivalent:@"r"];
     reloadItem.target = self;
+    NSMenuItem *stageItem = [[NSMenuItem alloc] initWithTitle:@"Stage Display"
+                                                        action:@selector(toggleStage:)
+                                                 keyEquivalent:@"s"];
+    stageItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    stageItem.target = self;
+    [screenMenu addItem:stageItem];
     [screenMenu addItem:reloadItem];
     screenItem.submenu = screenMenu;
     [main addItem:screenItem];

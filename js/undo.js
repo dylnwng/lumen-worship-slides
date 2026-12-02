@@ -65,4 +65,18 @@
     const entry = stack.pop();
     if (!entry) return null;
     try {
-      entry.rev
+      entry.revert();
+    } catch (e) {
+      console.error('Undo failed:', e);
+      emit();
+      return { label: entry.label, failed: true };
+    }
+    emit();
+    return { label: entry.label };
+  }
+
+  function clear() { stack.length = 0; emit(); }
+
+  global.Undo = { record, recordSongChange, snapshotSong, undo, canUndo, peek, clear, subscribe,
+                  get depth() { return stack.length; } };
+})(window);

@@ -282,4 +282,24 @@
     pending[id] = true;
     get(id).then((record) => {
       delete pending[id];
-      if (!record || !record.blob) 
+      if (!record || !record.blob) { missing[id] = true; return; }
+      cache[id] = {
+        url: URL.createObjectURL(record.blob),
+        type: record.type,
+        name: record.name,
+      };
+      global.dispatchEvent(new CustomEvent('media:ready', { detail: { id: id } }));
+    }).catch(() => { delete pending[id]; missing[id] = true; });
+    return null;
+  }
+
+  function estimateUsage() {
+    if (!navigator.storage || !navigator.storage.estimate) return Promise.resolve(null);
+    return navigator.storage.estimate().then((e) => ({ usage: e.usage, quota: e.quota })).catch(() => null);
+  }
+
+  global.Media = {
+    add, list, get, remove, ensure, isAvailable, estimateUsage, useServer,
+    get mode() { return mode; },
+  };
+})(window);
