@@ -21,6 +21,7 @@
 
   let timer = null;
   let lastPushed = '';
+  const deletedOnServer = {};   // ids we have already told the server about
 
   function canSync() {
     return global.location.protocol.indexOf('http') === 0 && typeof global.Api !== 'undefined';
@@ -63,6 +64,10 @@
     Store.emit();
     return true;
   }
+
+  /* A restored song must be forgotten here, or the next push would delete it
+     all over again. */
+  function forgetDeletion(id) { delete deletedOnServer[id]; }
 
   function pull() {
     return Api.fetchLibrary().then((payload) => {
@@ -117,11 +122,15 @@
     const s = Store.state;
     const payload = JSON.parse(now);
 
-    const trashedIds = Object.keys(Store.state.trash || {});
+    // Only newly trashed items. Re-sending every deletion on every save
+    // would also undo a restore someone made on another machine.
+    const newlyTrashed = Object.keys(Store.state.trash || {})
+      .filter((id) => !deletedOnServer[id]);
+    newlyTrashed.forEach((id) => { deletedOnServer[id] = true; });
 
     return Promise.all([
       Api.saveSongs(payload.songs),
-      Promise.all(trashedIds.map((id) => Api.removeSong(id).catch(() => null))),
+      Promise.all(newlyTrashed.map((id) => Api.removeSong(id).catch(() => null))),
       Promise.all(payload.setlists.map((sl) => Api.saveSetlist(sl))),
       Api.saveSettings(payload.settings),
     ]).then(() => {
@@ -251,5 +260,5 @@
     });
   }
 
-  global.Sync = { init, start, push, flush, pull, state };
+  global.Sync = { init, start, push, flush, pull, state, forgetDeletion };
 })(window);

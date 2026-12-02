@@ -102,6 +102,8 @@ def db():
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS songs (
   id            TEXT PRIMARY KEY,
+  kind          TEXT NOT NULL DEFAULT 'song',
+  reference     TEXT NOT NULL DEFAULT '',
   title         TEXT NOT NULL DEFAULT '',
   authors       TEXT NOT NULL DEFAULT '',
   copyright     TEXT NOT NULL DEFAULT '',
@@ -160,7 +162,23 @@ def init_db():
     conn = db()
     conn.executescript(SCHEMA)
     conn.commit()
+    add_missing_columns()
     migrate_legacy_json()
+
+
+def add_missing_columns():
+    """Bring an older database up to date.
+
+    Scripture readings and announcements are library items like songs, and
+    without these two columns they came back from here as ordinary songs —
+    which re-chunked the prose and threw away the reference.
+    """
+    existing = {row["name"] for row in db().execute("PRAGMA table_info(songs)")}
+    for name, ddl in (("kind", "TEXT NOT NULL DEFAULT 'song'"),
+                      ("reference", "TEXT NOT NULL DEFAULT ''")):
+        if name not in existing:
+            db().execute("ALTER TABLE songs ADD COLUMN %s %s" % (name, ddl))
+    db().commit()
 
 
 def migrate_legacy_json():
@@ -198,6 +216,8 @@ def song_to_row(s):
     now = int(time.time() * 1000)
     return (
         s.get("id") or new_id("song"),
+        str(s.get("kind") or "song"),
+        str(s.get("reference") or ""),
         str(s.get("title") or ""),
         str(s.get("authors") or ""),
         str(s.get("copyright") or ""),
@@ -217,6 +237,8 @@ def song_to_row(s):
 def row_to_song(r):
     return {
         "id": r["id"],
+        "kind": r["kind"] if "kind" in r.keys() else "song",
+        "reference": r["reference"] if "reference" in r.keys() else "",
         "title": r["title"],
         "authors": r["authors"],
         "copyright": r["copyright"],
@@ -260,11 +282,12 @@ def list_songs():
 def put_song(song, touch=True):
     row = song_to_row(song)
     db().execute(
-        """INSERT INTO songs (id,title,authors,copyright,ccli_number,song_key,tempo,notes,
-                              sections,arrangement,slide_lines,theme_override,created_at,updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """INSERT INTO songs (id,kind,reference,title,authors,copyright,ccli_number,song_key,
+                              tempo,notes,sections,arrangement,slide_lines,theme_override,
+                              created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(id) DO UPDATE SET
-             title=excluded.title, authors=excluded.authors, copyright=excluded.copyright,
+             kind=excluded.kind, reference=excluded.reference, title=excluded.title, authors=excluded.authors, copyright=excluded.copyright,
              ccli_number=excluded.ccli_number, song_key=excluded.song_key, tempo=excluded.tempo,
              notes=excluded.notes, sections=excluded.sections, arrangement=excluded.arrangement,
              slide_lines=excluded.slide_lines, theme_override=excluded.theme_override,

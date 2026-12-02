@@ -55,6 +55,10 @@
   /* Only the song itself travels — no theme, no media, nothing personal. */
   function packSong(song) {
     return {
+      // kind and reference make a scripture reading what it is; without them
+      // it arrives at the other end as an ordinary song
+      kind: song.kind || 'song',
+      reference: song.reference || '',
       title: song.title, authors: song.authors, copyright: song.copyright,
       ccliNumber: song.ccliNumber, key: song.key, tempo: song.tempo,
       sections: (song.sections || []).map((s) => ({

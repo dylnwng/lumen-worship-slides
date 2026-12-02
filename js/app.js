@@ -795,7 +795,11 @@
     $('edCcli').value = song.ccliNumber || '';
     $('edKey').value = song.key || '';
     $('edCopyright').value = song.copyright || '';
-    $('edLyrics').value = SongParse.sectionsToText(song.sections);
+    // A reading is prose; showing it with "Scripture 16" headings and then
+    // re-parsing it as lyrics destroyed it.
+    $('edLyrics').value = song.kind === 'scripture' || song.kind === 'announcement'
+      ? (song.sections || []).map((x) => x.lines.join(' ')).join('\n\n')
+      : SongParse.sectionsToText(song.sections);
     openModal('modalEdit');
   }
 
@@ -810,7 +814,27 @@
       key: $('edKey').value.trim(),
       copyright: $('edCopyright').value.trim(),
     });
-    Store.applyLyricEdit(Store.song(song.id), $('edLyrics').value);
+    const text = $('edLyrics').value;
+    if (song.kind === 'scripture') {
+      const parsed = Scripture.parsePassage(text, { reference: song.reference });
+      if (parsed.sections.length) {
+        Store.updateSong(song.id, {
+          sections: parsed.sections,
+          arrangement: parsed.sections.map((x) => x.id),
+          reference: parsed.reference || song.reference,
+        });
+      }
+    } else if (song.kind === 'announcement') {
+      const parsed = Scripture.parseAnnouncement($('edTitle').value.trim(), text, {});
+      if (parsed.sections.length) {
+        Store.updateSong(song.id, {
+          sections: parsed.sections,
+          arrangement: parsed.sections.map((x) => x.id),
+        });
+      }
+    } else {
+      Store.applyLyricEdit(Store.song(song.id), text);
+    }
     Present.refresh(Store.song(song.id));
     closeModal('modalEdit');
     renderAll();
@@ -1352,6 +1376,7 @@
       renderAll();
 
       const putBack = () => {
+        if (typeof Sync !== 'undefined' && Sync.forgetDeletion) Sync.forgetDeletion(id);
         Store.restoreSong(id);
         selectedSongId = id;
         renderAll();
@@ -1636,6 +1661,7 @@
       const title = entry && entry.song ? entry.song.title : 'that song';
 
       if (act.dataset.act === 'restore') {
+        if (typeof Sync !== 'undefined' && Sync.forgetDeletion) Sync.forgetDeletion(id);
         Store.restoreSong(id);
         selectedSongId = id;
         if (typeof Api !== 'undefined' && Api.state.available && Api.state.signedIn) {
