@@ -34,6 +34,7 @@
   </div>
 
 <script src="js/api.js?v=1.6.0"></script>
+<script src="js/livelink.js?v=1.6.0"></script>
 <script src="js/media.js?v=1.6.1"></script>
 <script src="js/render.js?v=1.6.1"></script>
 <script>
@@ -74,6 +75,16 @@
     Api.probe().then(function (info) {
       if (info && info.available) { Media.useServer(true); draw(); }
     }).catch(function () {});
+  }
+
+  // Follow the server. This is what lets the projector be a different
+  // window, a different browser or a different machine entirely.
+  if (typeof LiveLink !== 'undefined') {
+    LiveLink.subscribe(function (snap) {
+      if (!snap || !snap.output) return;
+      current = snap.output;
+      draw();
+    });
   }
 
   window.addEventListener('resize', draw);

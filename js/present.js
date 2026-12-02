@@ -64,6 +64,10 @@
     if (stageWin && !stageWin.closed) {
       try { stageWin.postMessage({ type: 'ws:stage', payload: stagePayload() }, '*'); } catch (e) {}
     }
+    // and to the server, so any screen that can reach it follows along
+    if (typeof global.LiveLink !== 'undefined') {
+      global.LiveLink.publish(payload(), stagePayload());
+    }
     emit();
   }
 

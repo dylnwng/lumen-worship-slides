@@ -44,6 +44,36 @@ MAX_JSON = 32 * 1024 * 1024
 SESSION_DAYS = 60
 
 _local = threading.local()
+
+# What is on the screen right now. Held in memory, not the database: it is
+# worthless a second later, and a service should not write a row per slide.
+_live = {"rev": 0, "output": None, "stage": None, "at": 0}
+_live_cv = threading.Condition()
+
+
+def publish_live(output, stage):
+    with _live_cv:
+        _live["rev"] += 1
+        _live["output"] = output
+        _live["stage"] = stage
+        _live["at"] = time.time()
+        _live_cv.notify_all()
+    return _live["rev"]
+
+
+def live_snapshot():
+    with _live_cv:
+        return {"rev": _live["rev"], "output": _live["output"],
+                "stage": _live["stage"], "at": _live["at"]}
+
+
+def wait_for_live(since, timeout):
+    """Block until the live state moves past `since`, or the timeout."""
+    with _live_cv:
+        if _live["rev"] != since:
+            return live_snapshot()
+        _live_cv.wait(timeout)
+        return live_snapshot()
 _version_cache = {"at": 0.0, "value": "0"}
 SITE_SUFFIXES = (".html", ".js", ".css", ".webmanifest", ".svg")
 
@@ -604,6 +634,15 @@ class Handler(SimpleHTTPRequestHandler):
                 "signedIn": self._authed(),
             })
 
+        # The projector needs these without a passcode: a screen showing
+        # lyrics is not a secret, and an output window that has to sign in is
+        # an output window that is blank when the service starts.
+        if path == "/api/live":
+            return self._json(200, live_snapshot())
+
+        if path == "/api/live/stream":
+            return self.stream_live()
+
         # media bytes are public to anyone who can reach the server, so that
         # the output window can paint without juggling tokens
         m = re.match(r"^/api/media/([\w\-]+)/file$", path)
@@ -711,6 +750,13 @@ class Handler(SimpleHTTPRequestHandler):
                 set_setting(str(key), value)
             return self._json(200, {"ok": True})
 
+        if path == "/api/live":
+            body = self._read_json()
+            if not isinstance(body, dict):
+                return self._json(400, {"error": "expected an object"})
+            rev = publish_live(body.get("output"), body.get("stage"))
+            return self._json(200, {"ok": True, "rev": rev})
+
         if path == "/api/media":
             return self.upload_media()
 
@@ -735,6 +781,32 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"ok": True})
 
         return self._json(404, {"error": "not found"})
+
+    def stream_live(self):
+        """Server-sent events, so the projector follows the operator without
+        polling and reconnects by itself if the network hiccups."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+        try:
+            self.wfile.write(b"retry: 2000\n\n")
+            self.wfile.flush()
+            last = -1
+            while True:
+                snap = wait_for_live(last, 15)
+                if snap["rev"] != last:
+                    last = snap["rev"]
+                    payload = json.dumps(snap).encode("utf-8")
+                    self.wfile.write(b"event: state\ndata: " + payload + b"\n\n")
+                else:
+                    self.wfile.write(b": keep-alive\n\n")   # keeps proxies honest
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return                                   # the window closed
 
     def upload_media(self):
         """Raw bytes with the details in headers — simpler and far cheaper

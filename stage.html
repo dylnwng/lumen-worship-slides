@@ -58,6 +58,7 @@
   </div>
   <div class="waiting">Stage display ready — waiting for the operator.</div>
 
+<script src="js/livelink.js?v=1.6.1"></script>
 <script>
 (function () {
   'use strict';
@@ -133,6 +134,14 @@
       f.style.width = msg.ms ? '100%' : '0';
     }
   });
+
+  if (typeof LiveLink !== 'undefined') {
+    LiveLink.subscribe(function (snap) {
+      if (!snap || !snap.stage) return;
+      state = snap.stage;
+      draw();
+    });
+  }
 
   window.addEventListener('resize', draw);
 

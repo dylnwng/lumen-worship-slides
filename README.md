@@ -15,12 +15,14 @@ database on your own machine, which Lumen runs for itself.
 `Applications` folder. That is the whole thing — there is nothing to run in a
 terminal.
 
-It takes a few seconds the first time after an update, because macOS
-re-checks the app; after that it is quick. A window opens with no address bar:
-that is Lumen.
+Lumen opens its own window — a real Mac app, not a browser. A few seconds the
+first time after an update while macOS checks it, about a second after that.
 
-Quitting that window leaves Lumen running in the background. To stop it
-completely, quit **Lumen** from the Dock.
+**⇧⌘O** opens the output screen. With a projector connected it goes to that
+display and fills it by itself: no dragging a window across screens, no
+pressing F. Press ⇧⌘O again to close it.
+
+Quit Lumen from the Dock or ⌘Q, and the library server stops with it.
 
 If it has never been installed on this Mac, or you have changed the code,
 double-click `install.command` in this folder once and it will build the app
@@ -72,9 +74,9 @@ all behave best there.
 3. **Build the service order** in the left panel. Drag the grip (⠇) on the
    left of a row to reorder, or use the ↑ ↓ buttons. Arrangement chips drag
    the same way. Both work with a finger on a tablet, and both are undoable.
-4. **Connect the projector** and set your displays to **Extended**, not Mirrored.
-   Press *Open output screen*, drag that window onto the projector, press **F**
-   for fullscreen.
+4. **Connect the projector** and set your displays to **Extended**, not
+   Mirrored. Press **⇧⌘O**. The output window goes to the projector and fills
+   it. (In a browser, use *Open output screen* and press **F** instead.)
 5. **Run it.** Click any slide to send it live, or use the keyboard.
 
 ### Keyboard
@@ -367,6 +369,22 @@ Nothing destructive is final straight away.
   and offers Restore or Delete forever. The trash is shared through the
   backend, so a song deleted on one machine can be rescued from another.
 - The 30-day sweep runs when the server starts, never mid-service.
+
+## How the projector follows along
+
+The output screen takes what it shows from the server, not from the window
+that opened it. That one change is what makes the rest possible:
+
+- The native app can open its own output window on the projector, because
+  that window does not need a parent window to talk to
+- Any device that can reach the server can be the output screen — a second
+  laptop, a tablet, a mini PC wired to the projector
+- If the operator's window is closed or reloaded mid-service, the projector
+  keeps showing the current slide instead of going dead
+- There is no pop-up to be blocked
+
+It uses server-sent events, which reconnect by themselves, and falls back to
+polling if those are unavailable.
 
 ## The backend
 

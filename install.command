@@ -20,7 +20,7 @@ rm -rf "$DEST"
 mkdir -p "$DEST/Contents/MacOS" "$DEST/Contents/Resources/site" "$DATA"
 
 # the app carries its own copy of the site
-for item in index.html audience.html stage.html sw.js manifest.webmanifest icon.svg server.py js css; do
+for item in index.html audience.html stage.html sw.js manifest.webmanifest icon.svg server.py js css native; do
   [ -e "$SRC/$item" ] && cp -R "$SRC/$item" "$DEST/Contents/Resources/site/"
 done
 
@@ -141,6 +141,78 @@ fi
 LAUNCH
 chmod +x "$DEST/Contents/MacOS/lumen"
 
+# A real window of its own, rather than a browser in app mode. It opens the
+# operator console and puts the output window on the projector by itself.
+# The browser launcher above stays as the fallback when this cannot build.
+NATIVE_OK=no
+if [ -f "$SRC/native/Lumen.m" ] && command -v clang >/dev/null 2>&1; then
+  if clang -fobjc-arc -O2 -framework Cocoa -framework WebKit \
+      "$SRC/native/Lumen.m" -o "$DEST/Contents/MacOS/LumenNative" 2>/dev/null; then
+    NATIVE_OK=yes
+    echo "  Built the native window"
+  else
+    echo "  Could not build the native window; using a browser window instead"
+  fi
+fi
+
+if [ "$NATIVE_OK" = "yes" ]; then
+  # the shell script stays, as the thing that starts the server first
+  mv "$DEST/Contents/MacOS/lumen" "$DEST/Contents/MacOS/lumen-serve"
+  cat > "$DEST/Contents/MacOS/lumen" <<'BOOT'
+#!/bin/bash
+# Start the library server, then hand over to the native window.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA="$HOME/Library/Application Support/Lumen"
+PORT_FILE="$DATA/port"
+LOG="$DATA/server.log"
+export LUMEN_DATA="$DATA"
+mkdir -p "$DATA"
+
+PY=""
+for c in /usr/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 "$(command -v python3 2>/dev/null)"; do
+  if [ -n "$c" ] && [ -x "$c" ]; then PY="$c"; break; fi
+done
+if [ -z "$PY" ]; then
+  osascript -e 'display alert "Lumen" message "python3 was not found. Install it from python.org, then open Lumen again."'
+  exit 1
+fi
+
+alive() { [ -n "$1" ] && curl -fsS -m 0.6 "http://127.0.0.1:$1/api/live" >/dev/null 2>&1; }
+
+PORT=""
+if [ -s "$PORT_FILE" ]; then
+  C="$(cat "$PORT_FILE" 2>/dev/null)"
+  alive "$C" && PORT="$C"
+fi
+
+if [ -z "$PORT" ]; then
+  rm -f "$PORT_FILE"
+  "$PY" -u "$HERE/../Resources/site/server.py" --no-browser >"$LOG" 2>&1 &
+  SERVER_PID=$!
+  for _ in $(seq 1 60); do
+    if [ -s "$PORT_FILE" ]; then
+      C="$(cat "$PORT_FILE" 2>/dev/null)"
+      if alive "$C"; then PORT="$C"; break; fi
+    fi
+    kill -0 "$SERVER_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+fi
+
+if [ -z "$PORT" ]; then
+  osascript -e 'display alert "Lumen" message "Lumen could not start its library server."'
+  exit 1
+fi
+
+# When the window quits, stop the server we started.
+if [ -n "${SERVER_PID:-}" ]; then
+  trap 'kill "$SERVER_PID" 2>/dev/null' EXIT INT TERM
+fi
+exec "$HERE/LumenNative"
+BOOT
+  chmod +x "$DEST/Contents/MacOS/lumen"
+fi
+
 # icon
 if [ -f "$SRC/icon.svg" ]; then
   SET="$(mktemp -d)/lumen.iconset"; mkdir -p "$SET"
@@ -155,7 +227,10 @@ fi
 # most of the wait before the window appears. An ad-hoc signature costs
 # nothing, needs no developer account, and lets that result be cached.
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
-codesign --force --sign - --timestamp=none "$DEST" >/dev/null 2>&1 \
+# the nested binary has to be signed before the bundle that contains it
+[ -f "$DEST/Contents/MacOS/LumenNative" ] && \
+  codesign --force --sign - --timestamp=none "$DEST/Contents/MacOS/LumenNative" >/dev/null 2>&1
+codesign --force --deep --sign - --timestamp=none "$DEST" >/dev/null 2>&1 \
   && echo "  Signed (ad-hoc), so macOS stops re-checking it each time" \
   || echo "  Could not sign; it will still work, just slower to open"
 

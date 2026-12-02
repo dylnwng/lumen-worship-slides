@@ -53,7 +53,7 @@ Ordered by what a church would actually hit first.
 
 ### MVP — the bar for "I would run a Sunday on this"
 
-Two weeks of focused evenings, or about 4–5 solid days. Four of the seven are
+Two weeks of focused evenings, or about 4–5 solid days. Five of the seven are
 done.
 
 | # | Work | Why it matters | Size |
@@ -62,7 +62,7 @@ done.
 | 2 | ~~**Scripture and announcement slides**~~ | **Done.** Paste a passage; reference, verses and sentence-aware splitting are handled. | ✓ |
 | 3 | ~~**Drag to reorder the service**~~ | **Done.** Works with mouse and touch, for the service order and the arrangement chips. | ✓ |
 | 4 | ~~**Blank/logo slide and a proper pre-service loop**~~ | **Done.** Logo slide on L, plus a pre-service countdown with a welcome message. | ✓ |
-| 5 | **Multi-device live state** | Two laptops open on the same library edit happily, but only the one driving knows what is live. Needs server-sent events. | 1 day |
+| 5 | ~~**Multi-device live state**~~ | **Done.** Live state is published to the server over SSE, so any screen that can reach it follows the operator. | ✓ |
 | 6 | **Real listen-mode trial with a band** | The matcher tests well in simulation; singing over drums is a different problem and has never been tested. | 0.5 day + a rehearsal |
 | 7 | **A second pair of eyes on a real service** | Nothing else finds the things that actually break. | one Sunday |
 
